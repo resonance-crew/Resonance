@@ -1,6 +1,7 @@
 import { ApiFailure } from '@/lib/api/v1/http';
 import type { TranslationResponseBody } from '@/lib/api/v1/schemas';
 import { translationHash } from '@/lib/api/v1/translationHash';
+import { storedTranslatedTags, tagsOfCard } from '@/lib/text/summaryTags';
 import { TRANSLATE_MAX_CHARS, translationTargets, type TranslationTarget } from '@/lib/text/translation';
 import type { ServerCtx } from '@/server/ctx';
 import { trashedAtOf } from '@/server/domain/visibility';
@@ -55,10 +56,14 @@ export async function translateCard(
 
   const hash = translationHash(title, story);
   const offered = presentTapPassages(card);
+  // Its tags as the feed's translated summary says them (made beside its title and excerpt, never asked here), while
+  // they were made from the tags it has now.
+  const tags = storedTranslatedTags((card as { summaryTranslations?: unknown }).summaryTranslations, to, tagsOfCard(card.tags));
+  const tagsPart = tags ? { tags } : {};
   const kept = await ctx.data.translations.getKeptTranslation(card.id, to);
   if (kept && kept.hash === hash) {
     const passages = await placedPassages(ctx, card.id, to, kept.story, offered, kept.passages, deps);
-    return { to, title: kept.title, story: kept.story, ...(passages.length ? { passages } : {}) };
+    return { to, title: kept.title, story: kept.story, ...(passages.length ? { passages } : {}), ...tagsPart };
   }
 
   if (!deps.translate) throw unavailable();
@@ -80,7 +85,7 @@ export async function translateCard(
       return false;
     });
   const passages = await placedPassages(ctx, card.id, to, made.story, offered, undefined, deps, keptNow);
-  return { to, title: made.title, story: made.story, ...(passages.length ? { passages } : {}) };
+  return { to, title: made.title, story: made.story, ...(passages.length ? { passages } : {}), ...tagsPart };
 }
 
 /**

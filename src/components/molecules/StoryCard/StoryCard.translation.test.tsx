@@ -133,6 +133,38 @@ describe('a feed card under 自動翻譯', () => {
     expect(screen.getByRole('heading', { level: 3 })).toHaveTextContent(EN.title);
   });
 
+  it('on: its tags translated too, while they were made from the tags it has — else its own (2026-11-26)', () => {
+    autoOn();
+    const tagged = card({
+      tags: ['雨', '散步'],
+      summaryTranslations: { of: summaryHash(TITLE, STORY), tagsOf: ['雨', '散步'], en: { ...EN, tags: ['rain', 'walking'] } },
+    });
+    const { unmount } = draw([tagged]);
+    expect(screen.getByText('rain')).toBeInTheDocument();
+    expect(screen.getByText('walking')).toBeInTheDocument();
+    expect(screen.queryByText('雨')).toBeNull();
+    unmount();
+    // Tags changed since (a build that makes none): the title stays translated, the tags are the card's own.
+    draw([{ ...tagged, id: 'c-retagged', tags: ['雨', '河'] }]);
+    expect(screen.getByRole('heading', { level: 3 })).toHaveTextContent(EN.title);
+    expect(screen.getByText('河')).toBeInTheDocument();
+    expect(screen.queryByText('rain')).toBeNull();
+  });
+
+  it('a summary from /api/v1 carries its translated tags (the server checked them), one for each', () => {
+    autoOn();
+    const { cards } = summaryList([
+      {
+        id: 'c-rain', slug: 'rain-walk', title: TITLE, excerpt: STORY, tags: ['雨'], publishedAt: '2026-10-01T00:00:00.000Z',
+        author: { id: 'bob', handle: 'bob', initials: 'B', accentColor: 'x', verified: false }, anonymous: false, visibility: 'public',
+        imageUrl: null, imageLabel: null, imageFrame: null, summaryTranslations: { en: { ...EN, tags: ['rain'] } }, accentHue: null, readMinutes: 1, referenceCardId: null, reason: null,
+      } as never,
+    ]);
+    draw(cards);
+    expect(screen.getByText('rain')).toBeInTheDocument();
+    expect(screen.queryByText('雨')).toBeNull();
+  });
+
   it('a title-only card (the mini cards) stays as written', () => {
     autoOn();
     renderWithIntl(<MiniCardGrid cards={[card()]} authors={authors} />);

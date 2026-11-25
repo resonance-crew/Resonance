@@ -261,6 +261,33 @@ describe('CardDetailClient (no server content)', () => {
   });
 });
 
+describe('its translation', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('swaps the tags too while the translation says one for each, and puts the card\'s own back with the original (2026-11-26)', async () => {
+    mockUseAuth.mockReturnValue({ user: { id: 'me' }, loading: false });
+    signIn();
+    vi.mocked(getCardBySlugOrId).mockResolvedValue(
+      card('c1', { thoughtCore: '雨中的散步', story: '那天下著雨，我們沿著河走了很久。', tags: ['雨', '散步'], originalLocale: 'zh-TW' }),
+    );
+    const fetchMock = vi.fn(async (url: string) =>
+      String(url).endsWith('/translation')
+        ? { ok: true, status: 200, json: async () => ({ to: 'en', title: 'A walk in the rain', story: 'It rained that day.', tags: ['rain', 'walking'] }) }
+        : { ok: true, status: 200, json: async () => ({}) },
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    renderPage({ slug: 'c1' });
+    await userEvent.click(await screen.findByRole('button', { name: 'Translate to English' }));
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('A walk in the rain'));
+    expect(screen.getByText('rain')).toBeInTheDocument();
+    expect(screen.getByText('walking').closest('[lang]')).toHaveAttribute('lang', 'en');
+    expect(screen.queryByText('散步')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Show original' }));
+    expect(screen.getByText('散步')).toBeInTheDocument();
+    expect(screen.queryByText('walking')).toBeNull();
+  });
+});
+
 describe('taking over from the server render', () => {
   it("shows a signed-out reader the server's story at once, and reads the card by its id — no slug lookup", async () => {
     vi.mocked(getCardById).mockReturnValue(new Promise(() => {}));

@@ -1,3 +1,4 @@
+import { tagsOfCard } from '@/lib/text/summaryTags';
 import type { StorySummary } from '@/server/domain/summary';
 import type { PassageSource, SummarySource, SummaryWriter, TranslationsData, TranslationsTxRepo } from '@/server/ports/repos/translations';
 import type { MemoryState, Row } from '../state';
@@ -25,6 +26,7 @@ function sourceOf(row: Row): SummarySource {
   return {
     title: typeof row.thoughtCore === 'string' ? row.thoughtCore : '',
     story: typeof row.story === 'string' ? row.story : '',
+    tags: tagsOfCard(row.tags),
     storedExcerpt: storedSummary(row)?.excerpt ?? null,
     published: row.publishedAt != null,
     visibility: row.visibility,

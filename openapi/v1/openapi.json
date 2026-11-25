@@ -5100,13 +5100,19 @@
           },
           "excerpt": {
             "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
           "title",
           "excerpt"
         ],
-        "description": "A card's title and excerpt translated by AI into one interface language."
+        "description": "A card's title, excerpt and tags translated by AI into one interface language."
       },
       "SummaryTranslations": {
         "type": "object",
@@ -5725,6 +5731,12 @@
             "items": {
               "$ref": "#/components/schemas/TapPassage"
             }
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
@@ -5732,7 +5744,7 @@
           "title",
           "story"
         ],
-        "description": "A story translated by AI into the reader's interface language (title and story only)."
+        "description": "A story translated by AI into the reader's interface language: its title, story and, when made, its tags."
       },
       "PublishResponse": {
         "type": "object",

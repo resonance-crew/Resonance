@@ -1,6 +1,6 @@
 import type { Firestore } from 'firebase-admin/firestore';
 import { unlistedCard } from '../../src/lib/cards/blank';
-import { presentSummaryTranslations } from '../../src/lib/api/v1/summaryTranslations';
+import { summaryTranslationsCurrent } from '../../src/lib/api/v1/summaryTranslations';
 import { makeSummaryTranslations, type SummaryTranslationsOptions, type SummaryTranslationsResult } from '../../src/lib/api/v1/summaryTranslationsMake';
 import { listCard, summarize } from '../../src/lib/api/v1/summary';
 import { translationTargets } from '../../src/lib/text/translation';
@@ -14,7 +14,7 @@ import { translationTargets } from '../../src/lib/text/translation';
  * `concurrency` at a time with a pause between, so the model's rate limit is
  * never met. Nobody's budget is charged (the owner runs it); no card's
  * `updatedAt` or `excerptAt` moves. Idempotent: a card done is no candidate
- * again until its title or excerpt changes. Without `apply` it only counts.
+ * again until its title, excerpt or tags change. Without `apply` it only counts.
  */
 export async function backfillSummaryTranslations(
   db: Firestore,
@@ -25,7 +25,7 @@ export async function backfillSummaryTranslations(
     .collection('cards')
     // The published cards, their visibility asked below (no composite index for this one-off read).
     .where('publishedAt', '!=', null)
-    .select('thoughtCore', 'story', 'excerpt', 'readMinutes', 'excerptAt', 'updatedAt', 'publishedAt', 'visibility', 'trashedAt', 'thin', 'signature.placeholder', 'summaryTranslations')
+    .select('thoughtCore', 'story', 'excerpt', 'readMinutes', 'excerptAt', 'updatedAt', 'publishedAt', 'visibility', 'trashedAt', 'thin', 'signature.placeholder', 'summaryTranslations', 'tags')
     .get();
   const candidates = snap.docs.filter((doc) => {
     const data = doc.data();
@@ -38,9 +38,10 @@ export async function backfillSummaryTranslations(
     // today's summarize() makes of the same story, and such a card would be a candidate for ever (production,
     // 2026-11-16: 8 of 19 still counted after all 19 were made).
     const shown = (card.listing ?? summarize(data.story)).excerpt;
-    return presentSummaryTranslations(card, title, shown) === null;
+    // Owed too when the card has tags translated before tags were (2026-11-26), or since changed.
+    return !summaryTranslationsCurrent(card, title, shown);
   });
-  log(`published cards: ${snap.size}, public and listed without current translated titles and excerpts: ${candidates.length}`);
+  log(`published cards: ${snap.size}, public and listed without current translated titles, excerpts and tags: ${candidates.length}`);
   const report: Record<SummaryTranslationsResult | 'candidates', number> = {
     candidates: candidates.length, made: 0, unchanged: 0, removed: 0, none: 0, 'not-found': 0, 'over-budget': 0, offline: 0, moved: 0, failed: 0,
   };

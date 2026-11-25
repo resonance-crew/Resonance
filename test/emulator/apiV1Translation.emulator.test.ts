@@ -113,6 +113,22 @@ describe('backfill.ts summary-translations', () => {
     expect((await backfillSummaryTranslations(db, { apply: false, log: quiet })).candidates).toBe(0);
   });
 
+  it('counts a card whose tags were never translated (made before tags were, 2026-11-26) and makes them, once', async () => {
+    const quiet = () => {};
+    const translateSummary = async (input: { title: string; excerpt: string; tags?: string[] }) => ({
+      en: { title: `EN ${input.title}`, excerpt: `EN ${input.excerpt}`, ...(input.tags ? { tags: input.tags.map((t) => `EN ${t}`) } : {}) },
+    });
+    await backfillSummaryTranslations(db, { apply: true, log: quiet, pauseMs: 0, translate: translateSummary });
+    expect((await backfillSummaryTranslations(db, { apply: false, log: quiet })).candidates).toBe(0);
+    // Tags given since by a build that makes no translations: the title and excerpt still current, the tags owed.
+    await db.doc('cards/pub').update({ tags: ['散步', '雨'] });
+    expect((await backfillSummaryTranslations(db, { apply: false, log: quiet })).candidates).toBe(1);
+    const run = await backfillSummaryTranslations(db, { apply: true, log: quiet, pauseMs: 0, translate: translateSummary });
+    expect(run.made).toBe(1);
+    expect((await db.doc('cards/pub').get()).get('summaryTranslations')).toMatchObject({ tagsOf: ['散步', '雨'], en: { tags: ['EN 散步', 'EN 雨'] } });
+    expect((await backfillSummaryTranslations(db, { apply: false, log: quiet })).candidates).toBe(0);
+  });
+
   it('judges a card by the excerpt a list shows of it: a current stored summary an older build made is no candidate once done', async () => {
     const quiet = () => {};
     const translateSummary = async (input: { title: string; excerpt: string }) => ({ en: { title: `EN ${input.title}`, excerpt: `EN ${input.excerpt}` } });

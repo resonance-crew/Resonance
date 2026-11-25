@@ -55,11 +55,15 @@ const draft = (extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
-/** The model's answer: each language asked for, its title and excerpt marked with the language. */
+/** The model's answer: each language asked for, its title, excerpt (and tags, when asked) marked with the language. */
 function answerFor(messages: { role: string; content: string }[]) {
-  const input = JSON.parse(messages[1].content) as { title: string; excerpt: string };
-  const out: Record<string, { title: string; excerpt: string }> = {};
-  for (const lang of ['en', 'zh-TW']) if (messages[0].content.includes(`"${lang}" =`)) out[lang] = { title: `[${lang}] ${input.title}`, excerpt: `[${lang}] ${input.excerpt}` };
+  const input = JSON.parse(messages[1].content) as { title: string; excerpt: string; tags?: string[] };
+  const out: Record<string, { title: string; excerpt: string; tags?: string[] }> = {};
+  for (const lang of ['en', 'zh-TW']) {
+    if (!messages[0].content.includes(`"${lang}" =`)) continue;
+    out[lang] = { title: `[${lang}] ${input.title}`, excerpt: `[${lang}] ${input.excerpt}` };
+    if (input.tags) out[lang].tags = input.tags.map((t) => `[${lang}] ${t}`);
+  }
   return out;
 }
 
@@ -107,16 +111,60 @@ describe("a card's translated title and excerpt", () => {
     }
   });
 
-  it('are asked of the model again only when the title or excerpt changed', async () => {
+  it('are asked of the model again only when the title, excerpt or tags changed', async () => {
     await publishIt('zh1');
     expect(await makeSummaryTranslations(fake.db, 'zh1')).toBe('unchanged');
     expect(chatJSON).toHaveBeenCalledTimes(1);
-    // A cover, the tags, the story past the excerpt: nothing a list shows in words.
+    // A cover: nothing a list shows in words.
+    fake.docs['cards/zh1'].media = { url: 'https://img.resonance.channel/x.webp' };
+    expect(await makeSummaryTranslations(fake.db, 'zh1')).toBe('unchanged');
+    // The tags are shown in words (2026-11-26: with 自動翻譯 on they stayed in Chinese).
     fake.docs['cards/zh1'].tags = ['家'];
+    expect(await makeSummaryTranslations(fake.db, 'zh1')).toBe('made');
     expect(await makeSummaryTranslations(fake.db, 'zh1')).toBe('unchanged');
     fake.docs['cards/zh1'].thoughtCore = '外婆的梅子';
     expect(await makeSummaryTranslations(fake.db, 'zh1')).toBe('made');
-    expect(chatJSON).toHaveBeenCalledTimes(2);
+    expect(chatJSON).toHaveBeenCalledTimes(3);
+  });
+
+  it('translate the tags in the same call, carried — on the feed and with the story — only while they are the card\'s tags', async () => {
+    fake.docs['cards/zh1'].tags = ['家', '外婆'];
+    await publishIt('zh1');
+    expect(chatJSON).toHaveBeenCalledTimes(1);
+    expect(JSON.parse((chatJSON.mock.calls[0][0] as { content: string }[])[1].content).tags).toEqual(['家', '外婆']);
+    expect(fake.docs['cards/zh1'].summaryTranslations).toMatchObject({ tagsOf: ['家', '外婆'], en: { tags: ['[en] 家', '[en] 外婆'] } });
+    expect(feedCardOf('zh1').summaryTranslations?.en?.tags).toEqual(['[en] 家', '[en] 外婆']);
+
+    // The card page's translation answers the same tags (no model asked for them there).
+    const { translateCard } = await import('@/server/app/translation');
+    const { ctxFor } = await import('@/server/infra/firestore/ctx');
+    const kept = { title: 'Plums', story: 'Every May…' };
+    const answer = await translateCard(ctxFor(fake.db), 'bob', 'zh1', 'en', { translate: async () => kept, model: () => 'm', place: null });
+    expect(answer.tags).toEqual(['[en] 家', '[en] 外婆']);
+
+    // The tags changed by a build that makes none: neither the feed nor the story shows the old ones.
+    fake.docs['cards/zh1'].tags = ['家', '梅子'];
+    expect(feedCardOf('zh1').summaryTranslations?.en).toBeDefined();
+    expect(feedCardOf('zh1').summaryTranslations?.en?.tags).toBeUndefined();
+    const again = await translateCard(ctxFor(fake.db), 'bob', 'zh1', 'en', { translate: async () => kept, model: () => 'm', place: null });
+    expect(again.tags).toBeUndefined();
+  });
+
+  it('keep the title and excerpt when the model gives the tags back other than one for one, and ask again next time', async () => {
+    fake.docs['cards/zh1'].tags = ['家', '外婆'];
+    chatJSON.mockImplementation(async (messages: { role: string; content: string }[]) => {
+      const out = answerFor(messages);
+      out.en.tags = ['Home'];
+      return out;
+    });
+    await publishIt('zh1');
+    const stored = fake.docs['cards/zh1'].summaryTranslations as Record<string, unknown>;
+    expect(stored.tagsOf).toBeUndefined();
+    expect(stored.en).toEqual({ title: `[en] ${ZH_TITLE}`, excerpt: `[en] ${summarize(ZH_STORY).excerpt}` });
+    expect(feedCardOf('zh1').summaryTranslations?.en?.title).toBe(`[en] ${ZH_TITLE}`);
+    chatJSON.mockImplementation(async (messages: { role: string; content: string }[]) => answerFor(messages));
+    expect(await makeSummaryTranslations(fake.db, 'zh1')).toBe('made');
+    expect(feedCardOf('zh1').summaryTranslations?.en?.tags).toEqual(['[en] 家', '[en] 外婆']);
   });
 
   it('are dropped from the FeedCard as soon as the card no longer reads as they were made from', async () => {

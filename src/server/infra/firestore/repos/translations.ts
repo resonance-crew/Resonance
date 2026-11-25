@@ -1,3 +1,4 @@
+import { tagsOfCard } from '@/lib/text/summaryTags';
 import { FieldPath, FieldValue, GrpcStatus, Timestamp, type DocumentData, type Transaction } from 'firebase-admin/firestore';
 import type { PassageSource, SummarySource, SummaryWriter, TranslationsData, TranslationsTxRepo } from '@/server/ports/repos/translations';
 import type { AdminDb } from '../db';
@@ -9,7 +10,7 @@ import { storedSummary } from '../summary';
 // rule, lastUpdateTime preconditions and server stamps.
 
 /** What making a card's translated summaries reads of it. */
-const SOURCE_FIELDS = ['thoughtCore', 'story', 'excerpt', 'readMinutes', 'excerptAt', 'updatedAt', 'publishedAt', 'visibility', 'trashedAt', 'summaryTranslations'];
+const SOURCE_FIELDS = ['thoughtCore', 'story', 'excerpt', 'readMinutes', 'excerptAt', 'updatedAt', 'publishedAt', 'visibility', 'trashedAt', 'summaryTranslations', 'tags'];
 
 const cardRef = (db: AdminDb, id: string) => db.doc(`cards/${id}`);
 
@@ -30,6 +31,7 @@ function sourceOf(data: DocumentData): SummarySource {
   return {
     title: typeof data.thoughtCore === 'string' ? data.thoughtCore : '',
     story: typeof data.story === 'string' ? data.story : '',
+    tags: tagsOfCard(data.tags),
     storedExcerpt: storedSummary(data)?.excerpt ?? null,
     published: data.publishedAt != null,
     visibility: data.visibility,

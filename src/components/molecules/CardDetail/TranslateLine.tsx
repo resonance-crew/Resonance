@@ -45,6 +45,8 @@ export interface Translation {
   story: string;
   /** The card's passages as the translation says them (round 31): by id, the translation's words; absent when none. */
   passages?: { id: string; text: string }[];
+  /** The card's tags in the translation's language, one for each in order (2026-11-26); absent: show the card's own. */
+  tags?: string[];
 }
 
 /** The cards kept original for the rest of this visit (顯示原文 under the auto-translate switch). */
@@ -88,12 +90,16 @@ async function askTranslation(key: string, to: TranslationTarget): Promise<Asked
       body: JSON.stringify({ to }),
     });
     if (res.ok) {
-      const body = (await res.json()) as { title?: unknown; story?: unknown; passages?: unknown };
+      const body = (await res.json()) as { title?: unknown; story?: unknown; passages?: unknown; tags?: unknown };
       if (typeof body.title === 'string' && typeof body.story === 'string') {
         const passages = Array.isArray(body.passages)
           ? body.passages.filter((p): p is { id: string; text: string } => !!p && typeof p.id === 'string' && typeof p.text === 'string' && p.text.length > 0)
           : [];
-        return { ok: true, translation: { title: body.title, story: body.story, ...(passages.length ? { passages } : {}) } };
+        const tags = Array.isArray(body.tags) && body.tags.every((t) => typeof t === 'string' && t.trim()) ? (body.tags as string[]) : [];
+        return {
+          ok: true,
+          translation: { title: body.title, story: body.story, ...(passages.length ? { passages } : {}), ...(tags.length ? { tags } : {}) },
+        };
       }
       return { ok: false, why: 'failed' };
     }

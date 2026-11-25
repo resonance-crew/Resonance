@@ -180,13 +180,15 @@ export async function seedWorld() {
 
   // Translations (round 25 §F): no model answers against the emulators, so the two stories a reader can translate
   // carry what the server would have kept — bob's walk into English, carol's bridge into 繁體中文 — each for the card
-  // exactly as seeded (its hash), and the feed card's translated title and excerpt beside it (summaryTranslations).
-  const translated = async (id: string, to: 'en' | 'zh-TW', title: string, story: string, excerpt: string) => {
+  // exactly as seeded (its hash), and the feed card's translated title, excerpt and tags beside it (summaryTranslations;
+  // the tags with the tags they were made from, `tagsOf`).
+  const translated = async (id: string, to: 'en' | 'zh-TW', title: string, story: string, excerpt: string, tags: string[]) => {
     const snap = await db.doc(`cards/${id}`).get();
     const [ownTitle, ownStory] = [String(snap.get('thoughtCore')), String(snap.get('story'))];
     await db.doc(`cards/${id}/translations/${to}`).set({ title, story, hash: translationHash(ownTitle, ownStory), model: 'seed', createdAt: at(10) });
     const of = summaryHash(ownTitle, summarize(ownStory).excerpt);
-    await db.doc(`cards/${id}`).update({ summaryTranslations: { of, [to]: { title, excerpt } } });
+    const tagsOf = (snap.get('tags') as string[] | undefined) ?? [];
+    await db.doc(`cards/${id}`).update({ summaryTranslations: { of, tagsOf, [to]: { title, excerpt, tags } } });
   };
   // rich-story into English with its passages placed (round 31): what dora reads under 自動翻譯 in English — the
   // dialog after 共振 offers the translation's words, and the sentences readers picked are marked in it.
@@ -198,12 +200,21 @@ export async function seedWorld() {
     createdAt: at(10),
     passages: { of: passagesSig(RICH_STORY_PASSAGES), items: RICH_STORY_EN_PASSAGES, at: at(10) },
   });
+  // …and its feed summary in English beside it, its tags too (2026-11-26: 自動翻譯 left them in Chinese).
+  await db.doc('cards/rich-story').update({
+    summaryTranslations: {
+      of: summaryHash(RICH_STORY_TITLE, summarize(RICH_STORY).excerpt),
+      tagsOf: ['日常', '散步'],
+      en: { title: RICH_STORY_EN_TITLE, excerpt: summarize(RICH_STORY_EN).excerpt, tags: ['Everyday', 'Walks'] },
+    },
+  });
   await translated(
     'rain-walk',
     'en',
     'A walk after the rain',
     'When the rain stopped, the puddles at the end of the lane held a whole row of streetlights.\n\nI suddenly remembered being small, splashing through puddles like this on the way home.',
     'When the rain stopped, the puddles in the lane held a whole row of streetlights. I suddenly…',
+    ['Everyday', 'Walks'],
   );
   await translated(
     'bridge-rain',
@@ -211,6 +222,7 @@ export async function seedWorld() {
     '舊橋上的雨',
     '我們站在舊橋上，看著雨從河面上移過去。\n\n誰都沒有說話，而那一次，這樣就夠了。',
     '我們站在舊橋上，看著雨從河面上移過去。誰都沒有說話，而那一次，這樣就夠了。',
+    ['日常', '散步'],
   );
 
   // A cover framed off its centre (round 25 §G1, the `card-framed` screen): a picture stored as the emulators store one

@@ -4,6 +4,7 @@ import { excerpt, plainText } from '@/lib/markdown/plainText';
 import { readMinutes } from '@/lib/readTime';
 import { storyType } from '@/lib/text/script';
 import { summaryHashOf } from '@/lib/text/summaryHash';
+import { storedTranslatedTags, translatedTagsOf } from '@/lib/text/summaryTags';
 import type { TranslationTarget } from '@/lib/text/translation';
 
 /**
@@ -33,7 +34,7 @@ export interface CardToStoryOptions {
 }
 
 /**
- * A feed card's title and excerpt in the reader's interface language (§F7), when the card carries them: a summary
+ * A feed card's title and excerpt (and its tags, when they were translated) in the reader's interface language (§F7), when the card carries them: a summary
  * from /api/v1 has them only while they match (the server checked); a card read from Firestore carries `of`, checked
  * here against what it shows. Only a published, public card that isn't the viewer's own.
  */
@@ -42,13 +43,17 @@ export function translatedSummary(
   shown: { title: string; excerpt: string },
   to: TranslationTarget,
   viewerId?: string | null,
-): { title: string; excerpt: string } | null {
+): { title: string; excerpt: string; tags?: string[] } | null {
   const st = card.summaryTranslations;
   if (!st || !card.publishedAt || card.visibility !== 'public' || card.trashedAt) return null;
   if (viewerId && card.authorId === viewerId) return null;
   if (!card.summary && st.of !== summaryHashOf(shown.title, shown.excerpt)) return null;
   const e = st[to];
-  return e && typeof e.title === 'string' && e.title && typeof e.excerpt === 'string' ? e : null;
+  if (!(e && typeof e.title === 'string' && e.title && typeof e.excerpt === 'string')) return null;
+  // Its tags too, one for each of the card's (2026-11-26): a summary's the server checked against the card's tags; a
+  // card read from Firestore carries `tagsOf`, checked here.
+  const tags = card.summary ? translatedTagsOf(e.tags, card.tags.length) : storedTranslatedTags(st, to, card.tags);
+  return { title: e.title, excerpt: e.excerpt, ...(tags ? { tags } : {}) };
 }
 
 /**
@@ -97,7 +102,7 @@ export function cardToStory(
     ...(tr ? { translated: { script: storyType(tr.title, tr.excerpt).script, lang: opts!.translate!.to, mark: opts!.translate!.mark } } : {}),
     ...byline,
     readTime: `${minutes} min`,
-    tags: card.tags,
+    tags: tr?.tags ?? card.tags,
     imageUrl: card.media?.url,
     ...(card.media?.url && coverThumbUrl(card) ? { imageThumbUrl: coverThumbUrl(card) } : {}),
     ...(card.media?.url && card.media.frame ? { imageFrame: card.media.frame } : {}),

@@ -118,9 +118,14 @@ export const SummaryTranslation = named(
     title: z.string(),
     /** Plain text, at most 96 characters, as `excerpt`. */
     excerpt: z.string(),
+    /**
+     * The card's tags translated, one for each of `FeedCard.tags` in the same order — show them in place of the tags
+     * while this translation is shown. Absent when none were made for the tags the card has now: show its own.
+     */
+    tags: z.array(z.string()).optional(),
   }),
   'SummaryTranslation',
-  "A card's title and excerpt translated by AI into one interface language.",
+  "A card's title, excerpt and tags translated by AI into one interface language.",
 );
 
 export const SummaryTranslations = named(
@@ -540,9 +545,15 @@ export const TranslationResponse = named(
      * passage missing here is not offered in this translation.
      */
     passages: z.array(TapPassage).optional(),
+    /**
+     * The card's tags in this language, one for each of `CardDetail.tags` in the same order (made beside the feed's
+     * translated title and excerpt) — show them in place of the tags while the translation is on screen. Absent when
+     * none were made for the tags the card has now: show its own.
+     */
+    tags: z.array(z.string()).optional(),
   }),
   'TranslationResponse',
-  "A story translated by AI into the reader's interface language (title and story only).",
+  "A story translated by AI into the reader's interface language: its title, story and, when made, its tags.",
 );
 
 export const PublishResponse = named(

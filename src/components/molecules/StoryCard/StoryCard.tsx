@@ -468,8 +468,9 @@ export const StoryCard = memo(function StoryCard({
               <Skeleton width={72} height={22} radius={11} />
             </>
           ) : (
-            story!.tags?.slice(0, 4).map(t => (
-              <TagPill key={t} color={tagFill}>{t}</TagPill>
+            // By place: translated tags (自動翻譯) may say two originals alike.
+            story!.tags?.slice(0, 4).map((t, i) => (
+              <TagPill key={`${i}:${t}`} color={tagFill}>{t}</TagPill>
             ))
           )}
         </div>

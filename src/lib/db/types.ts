@@ -44,8 +44,10 @@ export interface CardMedia {
 export interface SummaryTranslations {
   /** The hash of the title and excerpt they were made from (summaryHash). */
   of: string;
-  en?: { title: string; excerpt: string };
-  'zh-TW'?: { title: string; excerpt: string };
+  /** The card's tags as they were when translated (lib/text/summaryTags); absent when its tags weren't. */
+  tagsOf?: string[];
+  en?: { title: string; excerpt: string; tags?: string[] };
+  'zh-TW'?: { title: string; excerpt: string; tags?: string[] };
 }
 
 export interface Card {

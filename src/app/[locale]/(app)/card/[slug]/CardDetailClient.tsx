@@ -310,7 +310,11 @@ export function CardDetailClient({ slug, seed }: CardDetailClientProps) {
   // The title and story shown: the card's, or its translation (set in its own script's type and lang).
   const shownTitle = tr.shown?.title ?? card.thoughtCore;
   const shownStory = tr.shown?.story ?? card.story;
+  // The tags too, while the translation says one for each (made beside the feed's translated summary, 2026-11-26).
+  const translatedTags = tr.shown?.tags && tr.shown.tags.length === card.tags.length ? tr.shown.tags : null;
+  const shownTags = translatedTags ?? card.tags;
   const type = shownType;
+  const shownTagsLang = translatedTags ? type.lang : undefined;
   const swapClass = tr.swaps > 0 ? ` ${translateStyles.swapped}` : '';
   // Whether the story has a contents list beside it, read off its Markdown: the column is laid out once, in the
   // server's HTML too — centred alone, or beside the rail.
@@ -491,12 +495,12 @@ export function CardDetailClient({ slug, seed }: CardDetailClientProps) {
                 a long story) — for its author below 1200 those two alone (round 12 §6): the tags wrap in their own
                 column, the glyphs stay at the row's end on the tags' first line. */}
             <div ref={setTagsEl} className={styles.tagsRow}>
-              {card.tags.length > 0 && (
-                <div className={styles.tagList}>
+              {shownTags.length > 0 && (
+                <div className={styles.tagList} lang={shownTagsLang}>
                   {/* Tags are app furniture, not card content — they stay in the
                       theme color even when the card carries its own accent hue. */}
-                  {card.tags.map((tag) => (
-                    <TagPill key={tag} color="var(--color-terracotta-light)">
+                  {shownTags.map((tag, i) => (
+                    <TagPill key={`${i}:${tag}`} color="var(--color-terracotta-light)">
                       {tag}
                     </TagPill>
                   ))}

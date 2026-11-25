@@ -1,4 +1,5 @@
 import { carries, summaryHash } from '@/lib/api/v1/summaryTranslations';
+import { sameTags, tagsCurrent } from '@/lib/text/summaryTags';
 import { translationTargets, type TranslationTarget } from '@/lib/text/translation';
 import type { ServerCtx } from '@/server/ctx';
 import { summarize, type StorySummary } from '@/server/domain/summary';
@@ -28,7 +29,7 @@ export type SummaryTranslationsResult =
   | 'failed';
 
 export interface MakeSummaryTranslationsDeps {
-  /** The model call: the title and excerpt in each language asked for. */
+  /** The model call: the title and excerpt (and the tags, when given) in each language asked for. */
   translate: (text: SummaryText, targets: TranslationTarget[]) => Promise<Partial<Record<TranslationTarget, SummaryText>>>;
   /** No model may be asked (the emulators), unless the caller handed its own: answer `offline` before the call. */
   offline?: boolean;
@@ -36,18 +37,26 @@ export interface MakeSummaryTranslationsDeps {
   mayCall?: () => Promise<boolean>;
 }
 
-/** The title and excerpt a list shows of the card: its stored summary while current, else its story's. */
+/** The title and excerpt a list shows of the card: its stored summary while current, else its story's — and its tags. */
 function summaryText(s: SummarySource): SummaryText {
-  return { title: s.title, excerpt: s.storedExcerpt ?? summarize(s.story).excerpt };
+  return { title: s.title, excerpt: s.storedExcerpt ?? summarize(s.story).excerpt, ...(s.tags.length ? { tags: s.tags } : {}) };
+}
+
+/** Whether every language made holds a tag for each of `tags` (the model's answer checked them; this keeps it so). */
+function madeTags(made: Partial<Record<TranslationTarget, SummaryText>>, targets: readonly TranslationTarget[], tags: readonly string[]): boolean {
+  return tags.length > 0 && targets.every((to) => made[to]?.tags?.length === tags.length);
 }
 
 const carriesSource = (s: SummarySource) => carries({ publishedAt: s.published ? true : null, visibility: s.visibility, trashedAt: s.trashed ? true : null });
 
 /**
- * Make (or remove) card `id`'s translated title and excerpt as it is now.
- * Nothing for a card whose `of` already matches; removes them from a card
+ * Make (or remove) card `id`'s translated title, excerpt and tags as it is now.
+ * Nothing for a card whose `of` already matches and whose tags were translated
+ * as it has them (lib/text/summaryTags: `tagsOf`); removes them from a card
  * that may not carry any; writes what the model made only while the card
- * still has the title and excerpt it was made from (a newer save's run wins).
+ * still has the title, excerpt and tags it was made from (a newer save's run
+ * wins). Tags the model didn't answer one for one are left out (no `tagsOf`):
+ * the title and excerpt are kept, and the next save asks again.
  */
 export async function makeSummaryTranslations(ctx: ServerCtx, id: string, deps: MakeSummaryTranslationsDeps): Promise<SummaryTranslationsResult> {
   const source = await ctx.data.translations.getSummarySource(id);
@@ -60,7 +69,7 @@ export async function makeSummaryTranslations(ctx: ServerCtx, id: string, deps: 
   const text = summaryText(source);
   const of = summaryHash(text.title, text.excerpt);
   const stored = source.translations as Record<string, unknown> | undefined;
-  if (stored && stored.of === of) return 'unchanged';
+  if (stored && stored.of === of && tagsCurrent(stored, source.tags)) return 'unchanged';
   const targets = translationTargets(text.title, source.story);
   if (!targets.length || !text.title.trim()) {
     if (stored === undefined) return 'none';
@@ -81,8 +90,13 @@ export async function makeSummaryTranslations(ctx: ServerCtx, id: string, deps: 
       const now = await tx.translations.getSummarySource(id);
       if (!now) return 'not-found';
       const t = summaryText(now);
-      if (!carriesSource(now) || summaryHash(t.title, t.excerpt) !== of) return 'moved';
-      tx.translations.putSummaryTranslations(id, { of, ...made });
+      if (!carriesSource(now) || summaryHash(t.title, t.excerpt) !== of || !sameTags(now.tags, source.tags)) return 'moved';
+      if (!madeTags(made, targets, source.tags)) {
+        for (const to of targets) if (made[to]) made[to] = { title: made[to].title, excerpt: made[to].excerpt };
+        tx.translations.putSummaryTranslations(id, { of, ...made });
+      } else {
+        tx.translations.putSummaryTranslations(id, { of, tagsOf: [...source.tags], ...made });
+      }
       return 'made';
     },
     { label: 'summaryTranslations' },

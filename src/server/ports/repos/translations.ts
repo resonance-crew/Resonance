@@ -19,14 +19,19 @@ import type { StorySummary } from '@/server/domain/summary';
 /** A language a story or summary is translated into. */
 export type TranslationLang = TranslationTarget;
 
-/** A title and excerpt in one language. */
+/** A title and excerpt in one language — and the card's tags, when they were translated (lib/text/summaryTags). */
 export interface SummaryText {
   title: string;
   excerpt: string;
+  /** One for each of the card's tags, in order; absent when the card has none or they weren't made. */
+  tags?: string[];
 }
 
-/** `cards.summaryTranslations` as written: the hash it was made from, and each language made. */
-export type SummaryTranslationsValue = { of: string } & Partial<Record<TranslationLang, SummaryText>>;
+/**
+ * `cards.summaryTranslations` as written: the hash it was made from, the tags its languages' `tags` say (absent when
+ * none were translated), and each language made.
+ */
+export type SummaryTranslationsValue = { of: string; tagsOf?: string[] } & Partial<Record<TranslationLang, SummaryText>>;
 
 /** What making a card's translated summaries reads of it. */
 export interface SummarySource {
@@ -34,6 +39,8 @@ export interface SummarySource {
   title: string;
   /** `story` when a string, else ''. */
   story: string;
+  /** `tags`' strings, in order (none when absent). */
+  tags: string[];
   /** The stored summary's excerpt while it still describes the story; else null. */
   storedExcerpt: string | null;
   /** `publishedAt` is set at all. */

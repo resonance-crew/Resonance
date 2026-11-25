@@ -50,12 +50,17 @@ export function describeTranslationsContract(name: string, make: () => Translati
       const behind = h.card('behind');
       const bare = h.card('bare');
       await h.seedCard(current, published({ excerpt: 'stored', readMinutes: 1, excerptAt: T1, updatedAt: T1 }));
+      const tagged = h.card('tagged');
+      await h.seedCard(tagged, published({ tags: ['家', 7, '外婆'] }));
+      // The tags as translated beside the title and excerpt (2026-11-26): the strings, in order.
+      expect((await h.data.translations.getSummarySource(tagged))?.tags).toEqual(['家', '外婆']);
       await h.seedCard(behind, published({ excerpt: 'old', readMinutes: 1, excerptAt: T1, updatedAt: T2, trashedAt: T2, visibility: 'private' }));
       await h.seedCard(bare, { authorId: 'alice', thoughtCore: 7, story: null, publishedAt: null, summaryTranslations: { of: 'x' } });
 
       expect(await h.data.translations.getSummarySource(current)).toEqual({
         title: '外婆的醃梅子',
         story: '每年五月，外婆都會把青梅擦乾。',
+        tags: [],
         storedExcerpt: 'stored',
         published: true,
         visibility: 'public',
@@ -66,6 +71,7 @@ export function describeTranslationsContract(name: string, make: () => Translati
       expect(await h.data.translations.getSummarySource(bare)).toEqual({
         title: '',
         story: '',
+        tags: [],
         storedExcerpt: null,
         published: false,
         visibility: undefined,
