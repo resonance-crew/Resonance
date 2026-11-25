@@ -146,7 +146,7 @@ fun FeedCard.story(translated: SummaryTranslation? = null, translatedLang: Strin
         authorImageUrl = a?.avatarUrl,
         avatarSeed = a?.avatarSeedValue() ?: ((id.firstOrNull()?.code ?: 7) * 31).toDouble(),
         readTime = L10n.App.readMinutes(readMinutes),
-        tags = tags,
+        tags = StoryTranslation.tags(tags, translated?.tags),
         imageUrl = imageUrl,
         imageThumbUrl = imageThumbUrl,
         imageLabel = imageLabel ?: title.take(24),
@@ -157,8 +157,8 @@ fun FeedCard.story(translated: SummaryTranslation? = null, translatedLang: Strin
 }
 
 /**
- * A feed card's content as the reader sees it (round 25 §F7): with 自動翻譯 on and the card not theirs, the title and
- * excerpt an AI made for the interface's language when the server sent them — made once per card and setting, never
+ * A feed card's content as the reader sees it (round 25 §F7): with 自動翻譯 on and the card not theirs, the title,
+ * excerpt and tags an AI made for the interface's language when the server sent them — made once per card and setting, never
  * fetched, so nothing moves after the card is drawn.
  */
 @Composable

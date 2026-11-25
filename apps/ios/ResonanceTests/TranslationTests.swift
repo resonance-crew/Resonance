@@ -256,6 +256,47 @@ import Testing
         #expect(StoryTranslationRule.summary(Fixture.card("c2"), on: true, interface: .en, viewer: "alice") == nil)
     }
 
+    private func taggedCard(tags: [String]?) -> FeedCard {
+        var card = translatedCard()
+        card.tags = ["日常", "散步"]
+        card.summaryTranslations = .init(value1: .init(en: .init(title: "A walk after the rain", excerpt: "The rain stopped…", tags: tags)))
+        return card
+    }
+
+    @Test func aTranslatedFeedCardShowsItsTagsTranslatedOnlyOneForEach() {
+        // One for each: the translation's, in order — two may be the same word, so a tag is known by its place.
+        let shown = StoryCardList.content(taggedCard(tags: ["Everyday", "Walks"]), translate: true, viewer: "alice", interface: .en)
+        #expect(shown.tags == ["Everyday", "Walks"])
+        #expect(StoryTranslationRule.summary(taggedCard(tags: ["Walks", "Walks"]), on: true, interface: .en, viewer: "alice")?.tags
+                == ["Walks", "Walks"])
+        // Not one for each (a stale or partial answer), an empty word, or none at all: the card's own.
+        for tags: [String]? in [["Everyday"], ["Everyday", "Walks", "Rain"], ["Everyday", " "], nil] {
+            let card = taggedCard(tags: tags)
+            #expect(StoryCardList.content(card, translate: true, viewer: "alice", interface: .en).tags == ["日常", "散步"])
+        }
+        // The switch off, or the reader's own card: as written.
+        #expect(StoryCardList.content(taggedCard(tags: ["Everyday", "Walks"]), translate: false, viewer: "alice", interface: .en).tags
+                == ["日常", "散步"])
+    }
+
+    @Test func theCardPageShowsTheTranslationsTagsWhileItShowsAndTheOwnUnderShowOriginal() async {
+        let own = ["日常", "散步"]
+        let t = translator { CardTranslation(to: "en", title: "The walk after the rain", story: "The rain stopped.", tags: ["Everyday", "Walks"]) }
+        #expect(t.shownTags(own) == own)
+        await t.request()
+        #expect(t.shownTags(own) == ["Everyday", "Walks"])
+        t.showOriginal()
+        #expect(t.shownTags(own) == own)
+        t.show()
+        #expect(t.shownTags(own) == ["Everyday", "Walks"])
+        // The card's tags changed since the translation's were made (a count that differs): its own.
+        #expect(t.shownTags(["日常"]) == ["日常"])
+        // An answer with no tags.
+        let none = translator { Self.english }
+        await none.request()
+        #expect(none.showing && none.shownTags(own) == own)
+    }
+
     @Test func theFeedCardWearsTheMarkAndTheTranslationsLanguage() {
         let on = StoryCardList.content(translatedCard(), translate: true, viewer: "alice", interface: .en)
         #expect(on.title == "A walk after the rain" && on.excerpt == "The rain stopped…")

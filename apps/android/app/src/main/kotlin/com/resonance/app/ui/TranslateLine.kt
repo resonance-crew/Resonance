@@ -99,6 +99,8 @@ class StoryTranslator(
     val showing: Boolean get() = state == TranslateState.Translated && translation != null
     val shownTitle: String get() = if (showing) translation!!.title else originalTitle
     val shownStory: String get() = if (showing) translation!!.story else originalStory
+    /** The tags the page draws: the translation's while it shows and it has one for each of [own], else [own] (顯示原文). */
+    fun shownTags(own: List<String>): List<String> = if (showing) StoryTranslation.tags(own, translation?.tags) else own
     /** The blocks the page draws: the translation's while it shows, else null (the page's own, the original's). */
     val shownBlocks: List<StoryBlock>? get() = if (showing) translatedBlocks else null
     /** 顯示原文 was pressed: this card stays original for the visit, whatever the switch says. */

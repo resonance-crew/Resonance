@@ -507,6 +507,8 @@ struct CardScreen: View {
         let type = shown?.type ?? model.storyType
         let blocks = shown?.blocks ?? model.blocks
         let toc = shown?.toc ?? model.toc
+        // The tags in the translation's words while it shows (2026-11-26), the card's own under 顯示原文.
+        let tags = translator?.shownTags(card.tags) ?? card.tags
         let story = StoryTypography(script: type.script, layout: window.layoutClass)
         // The owner's card in the trash: its banner first, and nothing around the story but its tags.
         let trashed = TrashedCardBanner.shows(detail)
@@ -602,13 +604,13 @@ struct CardScreen: View {
                 // first line — alone at the row's end when there are none. Wide, it ends the capsule's row instead.
                 if bookmarkInTags {
                     EndRowTagsRow(hasTags: !card.tags.isEmpty) {
-                        tagList(card.tags)
+                        tagList(tags)
                     } end: {
                         CardBookmarkButton(bookmark: bookmark, cardId: card.id)
                     }
                     .padding(.bottom, endRowAbove)
                 } else if !card.tags.isEmpty {
-                    tagList(card.tags).padding(.bottom, endRowFollows ? endRowAbove : 40)
+                    tagList(tags).padding(.bottom, endRowFollows ? endRowAbove : 40)
                 }
                 // The story's end (round 9 §3): the response bar alone — share and ⋯ are the bar's (a phone's) or
                 // the byline's (a tablet's) — and none on the author's own card. Someone else's 私人卡, shared in a
@@ -677,7 +679,8 @@ struct CardScreen: View {
     /// The card's tags: app furniture, the theme colour, not the card's hue.
     private func tagList(_ tags: [String]) -> some View {
         FlowRow(spacing: 8) {
-            ForEach(tags, id: \.self) { TagPill($0, fill: Tokens.terracottaLight).endRowTagLine() }
+            // By place: two translated tags may be the same word.
+            ForEach(Array(tags.enumerated()), id: \.offset) { TagPill($0.element, fill: Tokens.terracottaLight).endRowTagLine() }
         }
         .readingMark(.ceiling)
     }

@@ -39,14 +39,24 @@ nonisolated enum StoryTranslationRule {
                       isOwner: detail.isOwner, title: card.title, story: detail.story, interface: interface)
     }
 
-    /// A feed card's title and excerpt as the reader sees them (§F7): translated into the interface's language when
-    /// the switch is on, the card isn't the reader's own and the server sent a translation for that language; nil
-    /// leaves the card as written.
-    static func summary(_ card: FeedCard, on: Bool, interface: Strings.Language, viewer: String?) -> (title: String, excerpt: String)? {
+    /// A feed card's title, excerpt and tags as the reader sees them (§F7): translated into the interface's language
+    /// when the switch is on, the card isn't the reader's own and the server sent a translation for that language; nil
+    /// leaves the card as written. The tags are the translation's only when it has one for each of the card's
+    /// (2026-11-26), else the card's own.
+    static func summary(_ card: FeedCard, on: Bool, interface: Strings.Language, viewer: String?)
+        -> (title: String, excerpt: String, tags: [String])? {
         guard on, let set = card.summaryTranslations?.value1 else { return nil }
         if let viewer, card.author?.value1.id == viewer { return nil }
         guard let t = interface == .zhTW ? set.zhTW : set.en, !t.title.isEmpty else { return nil }
-        return (t.title, t.excerpt)
+        return (t.title, t.excerpt, tags(card.tags, translated: t.tags))
+    }
+
+    /// The tags a translated card shows (the web's `translatedTagsOf`): the translation's when it says one for each of
+    /// the card's, none empty — two may be the same word, so a tag is known by its place — else the card's own.
+    nonisolated static func tags(_ own: [String], translated: [String]?) -> [String] {
+        guard let translated, !own.isEmpty, translated.count == own.count,
+              translated.allSatisfy({ !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else { return own }
+        return translated
     }
 }
 
@@ -95,6 +105,8 @@ nonisolated enum StoryTranslationRule {
     private(set) var story: CardModel.ReadStory?
     /// The card's passages as the translation says them (round 31 §R): nil when the answer placed none.
     private(set) var passages: [TapPassage]?
+    /// The card's tags as the translation says them (2026-11-26): nil when the answer brought none.
+    private(set) var tags: [String]?
     /// The reader chose the original (顯示原文): an automatic translation never swaps in again this visit.
     private(set) var keptOriginal = false
 
@@ -111,6 +123,12 @@ nonisolated enum StoryTranslationRule {
 
     var showing: Bool { phase == .shown && story != nil }
 
+    /// The tags the page draws: the translation's while it shows and it has one for each of `own`, else `own`
+    /// (顯示原文 brings the card's back).
+    func shownTags(_ own: [String]) -> [String] {
+        showing ? StoryTranslationRule.tags(own, translated: tags) : own
+    }
+
     /// Asks for the translation (a tap on 翻譯成中文 or 再試一次, or the page opening with 自動翻譯 on). When it
     /// comes, `inView` says whether the line is on screen: then it swaps in; otherwise nothing moves and `ready` is
     /// called (the page's toast: 譯文好了 · 看譯文), the line offering 顯示翻譯.
@@ -124,6 +142,7 @@ nonisolated enum StoryTranslationRule {
             let read = await Task.detached(priority: .userInitiated) { CardModel.read(title: title, story: text) }.value
             self.title = title
             passages = answer.passages
+            tags = answer.tags
             story = read
             // The page went while the model answered (its request task cancelled): the translation is kept for a
             // return, but nothing swaps in, is announced or offered over another screen.

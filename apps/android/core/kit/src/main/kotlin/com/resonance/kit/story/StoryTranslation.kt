@@ -62,4 +62,12 @@ object StoryTranslation {
             else -> all.en
         }?.takeIf { it.title.isNotBlank() }
     }
+
+    /**
+     * The tags a translated card shows (2026-11-26, the web's `translatedTagsOf`): the translation's [translated] when it
+     * says one for each of [own], in order, none blank — two may be the same word, so a tag is known by its place —
+     * else the card's own.
+     */
+    fun tags(own: List<String>, translated: List<String>?): List<String> =
+        if (translated != null && own.isNotEmpty() && translated.size == own.size && translated.none { it.isBlank() }) translated else own
 }

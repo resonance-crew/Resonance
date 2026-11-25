@@ -698,7 +698,8 @@ fun CardScreen(session: Session, key: String, preview: FeedCard?, open: (Route) 
                             val bookmark = if (readerEnd) rememberCardBookmark(session, card.id) else null
                             // A reader's end row starts 16 under the tags (or the story) with the faces' line, the capsule
                             // under it (round 30 §S1: the capsule stood 40 under them); every other end keeps its 40.
-                            StoryTagsRow(card.tags, bookmark, Modifier.padding(top = type.endGap.dp, bottom = endRowAir(readerEnd).dp), tagsModifier = Modifier.mascotMark("tags"))
+                            // The tags in the translation's words while it shows (2026-11-26), the card's own under 顯示原文.
+                            StoryTagsRow(translator?.shownTags(card.tags) ?: card.tags, bookmark, Modifier.padding(top = type.endGap.dp, bottom = endRowAir(readerEnd).dp), tagsModifier = Modifier.mascotMark("tags"))
                             // The story's end is the response bar alone (round 9 §3: share and ⋯ are in the bar,
                             // or the byline); the author's own card has no end row. Someone else's 私人卡 is theirs
                             // to read and only to read (the server refuses a note, a resonance, a bookmark): a quiet

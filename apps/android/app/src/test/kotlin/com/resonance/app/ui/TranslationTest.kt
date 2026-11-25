@@ -56,8 +56,8 @@ class TranslationTest {
 
     private val bob = Author("bob", "bob", "BO", "#c96442", null, null, false, null)
 
-    private fun card(title: String, excerpt: String = "", author: Author? = bob, published: Boolean = true, visibility: FeedCard.Visibility = FeedCard.Visibility.`public`, summaries: SummaryTranslations? = null) = FeedCard(
-        id = "c1", slug = "rain-walk", title = title, excerpt = excerpt, tags = emptyList(),
+    private fun card(title: String, excerpt: String = "", author: Author? = bob, published: Boolean = true, visibility: FeedCard.Visibility = FeedCard.Visibility.`public`, summaries: SummaryTranslations? = null, tags: List<String> = emptyList()) = FeedCard(
+        id = "c1", slug = "rain-walk", title = title, excerpt = excerpt, tags = tags,
         publishedAt = if (published) "2026-11-01T00:00:00Z" else null, author = author, anonymous = false,
         visibility = visibility, imageUrl = null, imageLabel = null, accentHue = null, readMinutes = 2,
         referenceCardId = null, reason = null, summaryTranslations = summaries,
@@ -279,5 +279,49 @@ class TranslationTest {
         // None sent for that language (stale ones the server leaves out): as written, no mark.
         assertNull(StoryTranslation.summary(card("Rain", summaries = SummaryTranslations(en = summaries.en)), "zh-TW", on = true, viewerId = "alice"))
         assertNull(c.story().translatedLang)
+    }
+
+    // 2026-11-26: the tags, translated beside the title and excerpt
+
+    private val ownTags = listOf("日常", "散步")
+
+    private fun tagged(tags: List<String>?) = card(
+        "雨中散步", "那天下午雨停了。", tags = ownTags,
+        summaries = SummaryTranslations(en = SummaryTranslation("A walk in the rain", "The rain stopped that afternoon.", tags)),
+    )
+
+    @Test fun aTranslatedFeedCardShowsItsTagsTranslatedOnlyOneForEach() {
+        val c = tagged(listOf("Everyday", "Walks"))
+        assertEquals(listOf("Everyday", "Walks"), c.story(StoryTranslation.summary(c, "en", on = true, viewerId = "alice"), "en").tags)
+        // Two may be the same word: kept, by place.
+        val twice = tagged(listOf("Walks", "Walks"))
+        assertEquals(listOf("Walks", "Walks"), twice.story(StoryTranslation.summary(twice, "en", on = true, viewerId = "alice"), "en").tags)
+        // Not one for each (a stale or partial answer), a blank one, or none at all: the card's own.
+        for (tags in listOf(listOf("Everyday"), listOf("Everyday", "Walks", "Rain"), listOf("Everyday", " "), null)) {
+            val other = tagged(tags)
+            assertEquals(ownTags, other.story(StoryTranslation.summary(other, "en", on = true, viewerId = "alice"), "en").tags)
+        }
+        // The switch off: as written.
+        assertEquals(ownTags, c.story(StoryTranslation.summary(c, "en", on = false, viewerId = "alice"), "en").tags)
+    }
+
+    @Test fun theCardPageShowsTheTranslationsTagsWhileItShowsAndTheOwnUnderShowOriginal() {
+        val t = translator { TranslationResponse("en", "A walk in the rain", "The rain stopped that afternoon.", tags = listOf("Everyday", "Walks")) }
+        assertEquals(ownTags, t.shownTags(ownTags))
+        t.tap()
+        assertTrue(t.showing)
+        assertEquals(listOf("Everyday", "Walks"), t.shownTags(ownTags))
+        // 顯示原文: the card's own; 顯示翻譯: the translation's again.
+        t.tap()
+        assertEquals(ownTags, t.shownTags(ownTags))
+        t.tap()
+        assertEquals(listOf("Everyday", "Walks"), t.shownTags(ownTags))
+        // The card's tags no longer one for each of the translation's: its own.
+        assertEquals(listOf("日常"), t.shownTags(listOf("日常")))
+        // An answer with no tags.
+        val none = translator { answer }
+        none.tap()
+        assertTrue(none.showing)
+        assertEquals(ownTags, none.shownTags(ownTags))
     }
 }

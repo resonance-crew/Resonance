@@ -72,13 +72,14 @@ struct StoryCardList: View {
     }
 
     /// The card as the list draws it: with 自動翻譯 on, someone else's card the server sent a translation for shows
-    /// its title and excerpt in the interface's language, marked (round 25 §F7). Nothing is fetched for it, and
+    /// its title, excerpt and tags in the interface's language, marked (round 25 §F7). Nothing is fetched for it, and
     /// nothing moves once the card is drawn.
     static func content(_ card: FeedCard, translate: Bool, viewer: String?, interface: Strings.Language = Strings.shared.language) -> StoryCardContent {
         var content = card.story
         if let t = StoryTranslationRule.summary(card, on: translate, interface: interface, viewer: viewer) {
             content.title = t.title
             content.excerpt = t.excerpt
+            content.tags = t.tags
             content.translation = (interface.rawValue, L10n.Card.Translate.mark)
         }
         return content

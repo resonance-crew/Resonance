@@ -127,7 +127,8 @@ public struct StoryCardView: View {
 
             if !content.tags.isEmpty {
                 FlowRow(spacing: 6) {
-                    ForEach(content.tags.prefix(4), id: \.self) { TagPill($0, fill: palette.tag) }
+                    // By place: two translated tags may be the same word.
+                    ForEach(Array(content.tags.prefix(4).enumerated()), id: \.offset) { TagPill($0.element, fill: palette.tag) }
                 }
                 .padding(.top, 8)
             }
