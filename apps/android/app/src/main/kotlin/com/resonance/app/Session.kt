@@ -157,6 +157,8 @@ class Session(
 
     val api = ApiConfiguration(config.origin) { force -> idToken(force) }
     val reading = ReadingApi(api, http)
+    /** A public card's story with no account (the card page draws it while the token is renewed; [PublicStoryPreview]). */
+    val publicStories = com.resonance.kit.api.PublicCardReader(config.origin, http)
     val account = AccountApi(api, http)
     val writing = WritingApi(api, http)
     val messaging = MessagingApi(api, http)
@@ -491,11 +493,30 @@ class Session(
         conversations.start(who)
     }
 
+    /** Whose ID token the SDK last handed over, and when it ends (ms since the epoch). */
+    private data class TokenClock(val uid: String, val expiresAt: Long)
+
+    @Volatile private var tokenClock: TokenClock? = null
+
+    /**
+     * Whether an API call can go at once: the SDK holds the signed-in account's ID token, good for more than
+     * [com.resonance.kit.reading.TokenFreshness.MARGIN_MILLIS] — it renews one nearer its end before handing it
+     * over, and after an hour away renews it behind a Play Integrity attestation, a few seconds in all (the card
+     * page draws the public story meanwhile). False before the first token of a launch.
+     */
+    fun tokenAtHand(now: Long = System.currentTimeMillis()): Boolean {
+        val uid = auth.currentUser?.uid ?: return false
+        val clock = tokenClock?.takeIf { it.uid == uid } ?: return false
+        return com.resonance.kit.reading.TokenFreshness.atHand(clock.expiresAt, now)
+    }
+
     /** The ID token; a forced refresh that fails for good signs the person out. */
     private suspend fun idToken(forceRefresh: Boolean): String? {
         val user = auth.currentUser ?: return null
         return try {
-            user.getIdToken(forceRefresh).await().token.also { com.resonance.kit.visual.LaunchTrace.mark("id token") }
+            val result = user.getIdToken(forceRefresh).await()
+            tokenClock = TokenClock(user.uid, result.expirationTimestamp * 1000)
+            result.token.also { com.resonance.kit.visual.LaunchTrace.mark("id token") }
         } catch (e: FirebaseAuthInvalidUserException) {
             if (forceRefresh) auth.signOut()
             null

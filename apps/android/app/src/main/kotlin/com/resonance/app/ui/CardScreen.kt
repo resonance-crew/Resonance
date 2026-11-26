@@ -180,6 +180,7 @@ import com.resonance.kit.l10n.L10n
 import com.resonance.kit.reading.CardReads
 import com.resonance.kit.reading.FeedLoader
 import com.resonance.kit.reading.cardKeyOf
+import com.resonance.kit.reading.PublicStoryPreview
 import com.resonance.kit.reading.embedFor
 import com.resonance.kit.story.StoryBlock
 import com.resonance.kit.story.StoryLink
@@ -218,6 +219,18 @@ class CardPageModel(private val session: Session, private val key: String, previ
     /** The previews of the story's standalone links, by the key a paragraph names them by ([StoryLinks]). */
     var linkPreviews by mutableStateOf(cached?.let { StoryLinks.previews(it.detail.linkPreviews, session.config.origin) }.orEmpty())
         private set
+    /**
+     * The public card's story as any signed-out reader gets it, drawn under [placeholder] while the card's own
+     * read waits for the account's token (after an hour away: an App Check attestation, then the token — a few
+     * seconds; [PublicStoryPreview]); null otherwise, and once the card arrives.
+     */
+    var previewStory by mutableStateOf<PublicStoryPreview.Shown?>(null)
+        private set
+    private val publicPreview = PublicStoryPreview(
+        read = session.publicStories::story,
+        tokenToWaitFor = { session.uid != null && !session.tokenAtHand() },
+        blocked = { session.blocked.value },
+    )
     private var readFor: Int? = null
     private var readAt = 0L
     private var reading: Job? = null
@@ -323,6 +336,13 @@ class CardPageModel(private val session: Session, private val key: String, previ
     private suspend fun load() {
         // A first read (or a retry) shows the skeleton; a re-read keeps the page while it goes.
         if (phase != "loaded") phase = "loading"
+        // The public story beside it, only while this first read waits for the account's token.
+        val early = if (detail == null && previewStory == null) {
+            publicPreview.start(viewModelScope, key, placeholder, waiting = { detail == null && phase == "loading" }) { shown ->
+                previewStory = shown
+                linkPreviews = StoryLinks.previews(shown.story.linkPreviews, session.config.origin)
+            }
+        } else null
         try {
             val page = session.cardPages.load(key, placeholder)
             val d = page.detail
@@ -335,6 +355,7 @@ class CardPageModel(private val session: Session, private val key: String, previ
             linked = page.links
             embeds = page.embeds
             linkPreviews = StoryLinks.previews(d.linkPreviews, session.config.origin)
+            previewStory = null
             phase = "loaded"
             // Someone else's published card, read for this page, counts toward its reads — in the
             // account's scope, so leaving the page doesn't stop it, and nothing of it is drawn.
@@ -346,11 +367,20 @@ class CardPageModel(private val session: Session, private val key: String, previ
             if (e.isNotFound) {
                 session.cardCache.forget(key)
                 detail = null
+                previewStory = null
                 phase = "notFound"
-            } else if (phase != "loaded") phase = "failed"
+            } else if (phase != "loaded") {
+                previewStory = null
+                phase = "failed"
+            }
         } catch (e: Exception) {
             // What is already on the page stays (it was read moments ago); only an empty page offers the retry.
-            if (phase != "loaded") phase = "failed"
+            if (phase != "loaded") {
+                previewStory = null
+                phase = "failed"
+            }
+        } finally {
+            early?.cancel()
         }
     }
 
@@ -614,7 +644,7 @@ fun CardScreen(session: Session, key: String, preview: FeedCard?, open: (Route) 
         when (phase) {
             // The card as the list drew it, the story still shimmering below; or, knowing nothing yet,
             // CardDetailSkeleton: the article's own layout in shimmering blocks.
-            "loading" -> if (placeholder != null) CardPreview(placeholder, columns) { open(Route.Author(it)) }
+            "loading" -> if (placeholder != null) CardPreview(placeholder, columns, model.previewStory, linkCards, openUrl, open)
                 // The skeleton heads with a cover's block: it stands where a cover would.
                 else CardDetailSkeleton(
                     Modifier.padding(start = columns.start, end = columns.end).padding(top = cls.storyHeadGap(cover = true)),
@@ -951,12 +981,31 @@ private fun ArticleHead(
  * shimmering under it.
  */
 @Composable
-private fun CardPreview(card: FeedCard, columns: CardPageColumns, openAuthor: (String) -> Unit) {
+private fun CardPreview(
+    card: FeedCard,
+    columns: CardPageColumns,
+    story: PublicStoryPreview.Shown?,
+    linkCards: StoryLinkCards,
+    openUrl: (String) -> Unit,
+    open: (Route) -> Unit,
+) {
     val cls = LocalWindowLayout.current.cls
-    val text = remember(card.title, card.excerpt) { StoryScripts.storyType(card.title, card.excerpt) }
+    val text = story?.storyText ?: remember(card.title, card.excerpt) { StoryScripts.storyType(card.title, card.excerpt) }
+    val type = StoryType.of(text.script, cls)
     Column(Modifier.fillMaxSize().padding(start = columns.start, end = columns.end).padding(top = articleTop(cls, card, trashed = false))) {
-        ArticleHead(card, card.anonymous, StoryType.of(text.script, cls), text.lang, openAuthor = openAuthor)
-        StorySkeleton(Modifier.semantics { contentDescription = L10n.Home.moreLoading }, compact = cls == LayoutClass.Compact)
+        ArticleHead(card, card.anonymous, type, text.lang) { open(Route.Author(it)) }
+        if (story != null) {
+            // The public story while the account's token is renewed (CardPageModel.previewStory): its first screen,
+            // the words alone — the embeds, the tags and the end row come with the card, which takes the page from here.
+            ReadingTextScale {
+                StoryMarkdown(story.blocks, type, text.lang, openUrl, linkCards) { href, title, style ->
+                    // A card the story embeds is its link until the card's own read brings its summary.
+                    CardEmbed(null, href, title, style, open)
+                }
+            }
+        } else {
+            StorySkeleton(Modifier.semantics { contentDescription = L10n.Home.moreLoading }, compact = cls == LayoutClass.Compact)
+        }
     }
 }
 

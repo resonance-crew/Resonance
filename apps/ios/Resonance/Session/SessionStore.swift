@@ -5,6 +5,7 @@ import Observation
 import ResonanceAPI
 import ResonanceKit
 import SafariServices
+import Synchronization
 import UIKit
 import UserNotifications
 
@@ -410,15 +411,33 @@ final class SessionStore {
     nonisolated static func idToken(forceRefresh: Bool = false) async throws -> String? {
         guard let user = Auth.auth().currentUser else { return nil }
         do {
-            let token = try await user.getIDTokenResult(forcingRefresh: forceRefresh).token
+            let result = try await user.getIDTokenResult(forcingRefresh: forceRefresh)
+            tokenClock.withLock { $0 = TokenClock(uid: user.uid, expires: result.expirationDate) }
             LaunchTrace.mark("id token")
-            return token
+            return result.token
         } catch let error as NSError where forceRefresh && error.domain == AuthErrorDomain
             && [AuthErrorCode.userNotFound.rawValue, AuthErrorCode.userTokenExpired.rawValue,
                 AuthErrorCode.invalidUserToken.rawValue, AuthErrorCode.userDisabled.rawValue].contains(error.code) {
             await MainActor.run { try? Auth.auth().signOut() }
             return nil
         }
+    }
+
+    /// Whose ID token the SDK last handed over, and when it ends.
+    nonisolated private struct TokenClock {
+        let uid: String
+        let expires: Date
+    }
+
+    nonisolated private static let tokenClock = Mutex<TokenClock?>(nil)
+
+    /// Whether an API call can go at once: the SDK holds the signed-in account's ID token, good for more than
+    /// `TokenFreshness.margin` — it renews one nearer its end before handing it over, and after an hour away
+    /// renews it behind an App Check attestation, a few seconds in all (the card page draws the public story
+    /// meanwhile). False before the first token of a launch.
+    nonisolated static func tokenAtHand(now: Date = .now) -> Bool {
+        guard let uid = Auth.auth().currentUser?.uid, let clock = tokenClock.withLock({ $0 }), clock.uid == uid else { return false }
+        return TokenFreshness.atHand(expires: clock.expires, now: now)
     }
 
     private func apply(_ newUID: String?) {
@@ -687,6 +706,16 @@ struct DeletionCancels {
 /// When the screens last asked the server for what they show. Coming back
 /// to the foreground after `staleAfter`, or on a new UTC day (today's picks
 /// change with it), they ask again.
+/// When an ID token the SDK holds still goes out as it is: Firebase Auth renews one in its last five minutes
+/// before handing it over (a round trip, and after an hour away an App Check attestation before it).
+nonisolated enum TokenFreshness {
+    static let margin: TimeInterval = 5 * 60
+
+    static func atHand(expires: Date, now: Date) -> Bool {
+        expires.timeIntervalSince(now) > margin
+    }
+}
+
 struct ForegroundRefresh: Equatable {
     static let staleAfter: TimeInterval = 15 * 60
 

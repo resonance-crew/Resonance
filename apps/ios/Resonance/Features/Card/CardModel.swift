@@ -9,7 +9,11 @@ import ResonanceKit
 /// to it (yours only) and the cards its story embeds.
 ///
 /// Opened from a list, the page starts from that list's copy of the card
-/// (`placeholder`: byline, cover, title) while the card itself is asked for.
+/// (`placeholder`: byline, cover, title) while the card itself is asked for —
+/// and, when the account's ID token has to be renewed first (after an hour away:
+/// an App Check attestation, then the token, a few seconds), the public card's
+/// story under it (`previewBlocks`, from the CDN's copy every signed-out reader
+/// gets), never trusted beyond that either.
 /// Read again once shown (an edit, a connection gone), it stays on the page
 /// should that read fail; only a card that is gone takes the page with it.
 @Observable
@@ -35,6 +39,9 @@ final class CardModel {
     private(set) var embeds: [FeedCard] = []
     /// The pages of the story's standalone links, as the server read them, by their links' keys.
     private(set) var linkPreviews: [String: LinkPreview] = [:]
+    /// The story of the public card as any signed-out reader gets it, drawn under the list's copy while
+    /// the card itself waits for the account's token (`mayPreview`); empty otherwise, and once it arrives.
+    private(set) var previewBlocks: [StoryBlock] = []
 
     let key: String
     /// Called with each card the server returns whole (the card, its embeds:
@@ -45,21 +52,35 @@ final class CardModel {
     /// Called each time the card's page is drawn from the server's answer (`CardReads` counts it).
     @ObservationIgnored var onShown: (CardDetail) -> Void = { _ in }
     private let fetch: @Sendable (String) async throws -> CardDetail
+    /// The public card's story with no account (`PublicCardReader`); nil: never asked.
+    private let publicStory: (@Sendable (String) async -> PublicCardStory?)?
+    /// Whether the card's own read has a token to wait for (signed in, and none good at hand).
+    private let tokenToWaitFor: () -> Bool
+    /// The people the reader has blocked, as the app knows them.
+    private let blocked: () -> Set<String>
     /// The API's origin: a preview's picture is a path of it.
     private let origin: URL
     private var isLoading = false
 
     init(key: String, placeholder: FeedCard? = nil, origin: URL = URL(string: "https://resonance.channel")!,
+         publicStory: (@Sendable (String) async -> PublicCardStory?)? = nil, tokenToWaitFor: @escaping () -> Bool = { false },
+         blocked: @escaping () -> Set<String> = { [] },
          fetch: @escaping @Sendable (String) async throws -> CardDetail) {
         self.key = key
         self.placeholder = placeholder
         self.origin = origin
+        self.publicStory = publicStory
+        self.tokenToWaitFor = tokenToWaitFor
+        self.blocked = blocked
         self.fetch = fetch
         if let placeholder { storyType = ScriptRule.storyType(title: placeholder.title, story: placeholder.excerpt) }
     }
 
-    convenience init(key: String, api: ReadingAPI, origin: URL, placeholder: FeedCard? = nil) {
-        self.init(key: key, placeholder: placeholder, origin: origin) { try await api.card($0, include: ReadingAPI.CardInclude.page) }
+    convenience init(key: String, api: ReadingAPI, origin: URL, placeholder: FeedCard? = nil,
+                     publicStory: (@Sendable (String) async -> PublicCardStory?)? = nil, tokenToWaitFor: @escaping () -> Bool = { false },
+                     blocked: @escaping () -> Set<String> = { [] }) {
+        self.init(key: key, placeholder: placeholder, origin: origin, publicStory: publicStory, tokenToWaitFor: tokenToWaitFor,
+                  blocked: blocked) { try await api.card($0, include: ReadingAPI.CardInclude.page) }
     }
 
     /// The source card (if this one responds to another) and the responses,
@@ -99,7 +120,12 @@ final class CardModel {
         LaunchTrace.mark("card request")
         guard !isLoading else { return }
         isLoading = true
-        defer { isLoading = false }
+        // The public story, only while the card's own read waits for the account's token.
+        let early = previewTask()
+        defer {
+            isLoading = false
+            early?.cancel()
+        }
         do {
             let detail = try await fetch(key)
             // Read off the main thread: the answer mostly arrives while the page is still sliding in.
@@ -115,6 +141,7 @@ final class CardModel {
             embeds = detail.embeds?.cards ?? []
             linkPreviews = StoryLinks.previews(detail.linkPreviews, origin: origin)
             placeholder = nil
+            previewBlocks = []
             LaunchTrace.mark("card drawn")
             phase = .loaded
             onLoaded(detail.card)
@@ -122,13 +149,49 @@ final class CardModel {
             onShown(detail)
         } catch let failure as APIFailure where failure.isNotFound {
             placeholder = nil
+            previewBlocks = []
             phase = .notFound
             onNotFound(key)
         } catch {
             // Read again while shown (offline, a server error): the page stays as it was.
             guard detail == nil else { return }
+            previewBlocks = []
             phase = .failed((error as? APIFailure)?.message ?? error.localizedDescription)
         }
+    }
+
+    /// Asks for the public card's story beside the card's own read, when that read has a token to wait
+    /// for and the page has a list's copy to check the answer against; nil otherwise. What comes back is
+    /// drawn only while the card hasn't arrived, and only when it is the card that list showed (`mayPreview`).
+    private func previewTask() -> Task<Void, Never>? {
+        guard detail == nil, previewBlocks.isEmpty, let listed = placeholder, let publicStory,
+              Self.mayAsk(over: listed), tokenToWaitFor() else { return nil }
+        let key = key
+        return Task { [weak self] in
+            guard let story = await publicStory(key), !Task.isCancelled else { return }
+            let read = await Task.detached(priority: .userInitiated) { CardModel.read(title: story.title, story: story.story) }.value
+            guard let self, !Task.isCancelled, self.detail == nil, let listed = self.placeholder,
+                  Self.mayPreview(story, over: listed, blocked: self.blocked()) else { return }
+            self.storyType = read.type
+            self.linkPreviews = StoryLinks.previews(story.linkPreviews, origin: self.origin)
+            self.previewBlocks = read.blocks
+        }
+    }
+
+    /// Only a card a list showed the reader as public and published: the public copy holds nothing else.
+    nonisolated static func mayAsk(over listed: FeedCard) -> Bool {
+        listed.publishedAt != nil && listed.visibility == ._public
+    }
+
+    /// Whether the public copy may be drawn under `listed` — a list the server made for this reader: the
+    /// same card, as public and as anonymous as that list showed it, under the same byline, by no one the
+    /// reader has blocked. An anonymous card's copy has no byline at all; a named one's that differs (made
+    /// anonymous since, the CDN's copy a few minutes older) is never drawn.
+    nonisolated static func mayPreview(_ story: PublicCardStory, over listed: FeedCard, blocked: Set<String>) -> Bool {
+        guard mayAsk(over: listed), story.id == listed.id, story.anonymous == listed.anonymous else { return false }
+        if story.anonymous { return story.authorId == nil }
+        guard let author = story.authorId, author == listed.author?.value1.id else { return false }
+        return !blocked.contains(author)
     }
 
     /// Shows `move`, made on this page, before the server answers it (round 21): the card in the trash

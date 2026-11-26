@@ -337,7 +337,12 @@ struct CardScreen: View {
                 // A card page opened: counted toward tonight's card's invite (notification-asks §3).
                 session.notifyAsks.cardOpened()
                 let previews = session.cardPreviews
-                let model = CardModel(key: key, api: session.reading, origin: session.config.origin, placeholder: previews.card(for: key))
+                // While the account's token is renewed, the public card's story comes from the CDN's copy (CardModel.previewBlocks).
+                let reader = PublicCardReader(origin: session.config.origin)
+                let model = CardModel(key: key, api: session.reading, origin: session.config.origin, placeholder: previews.card(for: key),
+                                      publicStory: { await reader.story($0) },
+                                      tokenToWaitFor: { [session] in session.uid != nil && !SessionStore.tokenAtHand() },
+                                      blocked: { [session] in session.blockedIds })
                 model.onLoaded = { previews.remember($0) }
                 model.onNotFound = { previews.forget($0) }
                 model.onShown = { [session] in session.cardReads.count($0, viewer: session.uid) }
@@ -781,7 +786,22 @@ struct CardScreen: View {
         return VStack(alignment: .leading, spacing: 0) {
             // A 私人卡 — the owner's, or one shared with the reader in a message — wears its lock from the start.
             head(card, anonymous: card.anonymous, type: type, privateCard: Self.isPrivate(card))
-            StorySkeleton(typography: story)
+            if let blocks = model?.previewBlocks, !blocks.isEmpty {
+                // The public story while the account's token is renewed: the words alone — the embeds, the tags and
+                // the end row come with the card. A link the server read a page for is its card already.
+                StoryMarkdownView(blocks: blocks, typography: story, language: type.lang, onOpenURL: open) { _, _ in
+                    nil as CardEmbedView?
+                } linkCard: { href, text in
+                    model?.linkPreview(href: href, text: text).map { preview in
+                        let host = preview.link.host.replacingOccurrences(of: "www.", with: "", options: .anchored)
+                        return StoryLinkCard(title: preview.title, description: preview.description, host: host,
+                                             imageURL: preview.imageURL, seed: Double(seedFromString(preview.url.absoluteString)),
+                                             openLabel: L10n.Card.LinkPreview.open(host: host)) { openPreview(preview) }
+                    }
+                }
+            } else {
+                StorySkeleton(typography: story)
+            }
         }
         .padding(.horizontal, 20)
         .padding(.top, PenLineGap.fromFoot(story.headGap(cover: card.imageUrl.flatMap(URL.init(string:)) != nil)))
