@@ -211,7 +211,8 @@ final class StoryEditorBridge: NSObject, WKScriptMessageHandler, WKNavigationDel
         Task { _ = try? await webView.callAsyncJavaScript("ResonanceEditor.setMarkdown(md)", arguments: ["md": markdown], contentWorld: .page) }
     }
 
-    /// A toolbar command; `args` for insertCard (href, title) and insertImage (src, alt).
+    /// A toolbar command; `args` for insertCard (href, title), insertImage (src, alt), insertPendingImage (id, preview,
+    /// alt) and settleImage (id, src — none when the upload failed).
     func exec(_ command: String, _ args: [String: String] = [:]) {
         Task { _ = try? await webView.callAsyncJavaScript("return ResonanceEditor.exec(c, a)", arguments: ["c": command, "a": args], contentWorld: .page) }
     }

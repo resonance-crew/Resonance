@@ -46,6 +46,12 @@
  *   'pasteImage' {}: a paste of an image file with no words to keep, cancelled — the host reads the picture
  *   from the system's clipboard, uploads it and calls exec('insertImage', {src}); a dropped picture file is
  *   left out, and no blob:/data: picture is ever kept (exec('insertImage') refuses one);
+ *   exec('insertImage', {src}) puts the picture after a picked picture or card, never over it, and leaves the
+ *   caret after it (src/lib/markdown/pictureInsert), so a second picture goes below the first;
+ *   exec('insertPendingImage', {id, preview, alt?}) shows a picture at once while the host uploads it: `preview`
+ *   a `data:image/jpeg|png|webp;base64,` copy, drawn from a `blob:` address under a shimmer and written into no
+ *   save (BlockImage skips a `blob:` picture); exec('settleImage', {id, src}) then puts the uploaded address in
+ *   its place, or exec('settleImage', {id}) takes it out (the upload failed) — false for an id it doesn't hold;
  *   'script' {script, lang}: how the story is set now (the host sets its title field the same way);
  *   'caret' {top, bottom}: the caret's line in the page's px (zoom included), while the story has the
  *   focus — the host keeps it above its keyboard bar;
@@ -68,7 +74,8 @@ import { storyLinkWaveVars, waveInk } from '../../../src/lib/design/storyLinkWav
 import { resolvedAccent, resolvedScheme } from '../../../src/lib/design/appearance';
 import { wobRect } from '../../../src/lib/design/wobRect';
 import { autoCurve, autoMag, autoSegments } from '../../../src/lib/design/wobAuto';
-import { BlockImage, CardEmbed, getMarkdown, LinkCard, MarkdownTable, storyExtensions } from '../../../src/lib/markdown/editorSchema';
+import { BlockImage, CardEmbed, getMarkdown, isLocalPicture, LinkCard, MarkdownTable, storyExtensions } from '../../../src/lib/markdown/editorSchema';
+import { insertPictures, swapPicture } from '../../../src/lib/markdown/pictureInsert';
 import { applyStoryLink, canCard, removeStoryLink, storyLinkState, type LinkDisplay, type StoryLinkState } from '../../../src/lib/markdown/storyLinkEdit';
 import { LatinMarks } from '../../../src/lib/markdown/latinMarks';
 import { localeScript, storyLang, writerScript, type StoryScript } from '../../../src/lib/text/script';
@@ -96,6 +103,8 @@ type Command =
   | 'blockquote'
   | 'insertCard'
   | 'insertImage'
+  | 'insertPendingImage'
+  | 'settleImage'
   | 'undo'
   | 'redo'
   | 'link'
@@ -125,7 +134,10 @@ declare global {
       roundtrip(md: string): string;
       focus(): void;
       blur(): void;
-      exec(command: Command, args?: { href?: string; title?: string; src?: string; alt?: string; display?: LinkDisplay }): boolean;
+      exec(
+        command: Command,
+        args?: { href?: string; title?: string; src?: string; alt?: string; display?: LinkDisplay; id?: string; preview?: string },
+      ): boolean;
       setTitle(title: string): void;
       setScript(script: StoryScript | null, lang?: string | null): void;
       setLinkPreviews(previews: HostLinkPreview[]): void;
@@ -186,6 +198,7 @@ let pictureRings = 0;
 const IslandImage = BlockImage.extend({
   addNodeView() {
     return ({ node }) => {
+      let current = node;
       const dom = document.createElement('figure');
       dom.className = 'image story-picture';
       const box = document.createElement('span');
@@ -195,6 +208,16 @@ const IslandImage = BlockImage.extend({
       const img = document.createElement('img');
       img.src = String(node.attrs.src ?? '');
       img.alt = String(node.attrs.alt ?? '');
+      // On its way (exec 'insertPendingImage'): the local copy, faded under the skeleton's shimmer.
+      const veil = document.createElement('span');
+      veil.className = 'picture-veil';
+      veil.setAttribute('aria-hidden', 'true');
+      const uploading = (src: string) => {
+        dom.classList.toggle('uploading', isLocalPicture(src));
+        if (isLocalPicture(src)) dom.setAttribute('aria-busy', 'true');
+        else dom.removeAttribute('aria-busy');
+      };
+      uploading(img.src);
       const ring = document.createElementNS(SVG, 'svg');
       ring.setAttribute('class', 'picture-ring');
       ring.setAttribute('aria-hidden', 'true');
@@ -226,11 +249,25 @@ const IslandImage = BlockImage.extend({
       img.addEventListener('error', () => dom.classList.add('broken'));
       const resized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(shape);
       resized?.observe(img);
-      clipBox.append(img);
+      clipBox.append(img, veil);
       box.append(clipBox, ring);
       dom.append(box);
       return {
         dom,
+        // Its uploaded address in the local copy's place: the same element, which keeps drawing the copy until
+        // the uploaded picture has loaded (its outline then drawn again for the address's seed).
+        update: (next) => {
+          if (next.type !== current.type) return false;
+          current = next;
+          const src = String(next.attrs.src ?? '');
+          if (img.getAttribute('src') !== src) {
+            img.src = src;
+            size = '';
+          }
+          img.alt = String(next.attrs.alt ?? '');
+          uploading(src);
+          return true;
+        },
         selectNode: () => dom.classList.add('picked'),
         deselectNode: () => dom.classList.remove('picked'),
         destroy: () => resized?.disconnect(),
@@ -392,6 +429,19 @@ const IslandLinkCard = LinkCard.extend({
 // as a `blob:` or `data:` address that only this page can read, stored as `![](blob:…)` and drawn by no reader
 // (audit X6): the island never keeps one.
 const localPicture = (src: unknown) => /^\s*(blob|data):/i.test(String(src ?? ''));
+/** The pictures shown while the host uploads them (exec 'insertPendingImage'): the host's id → the `blob:` shown. */
+const pendingPictures = new Map<string, string>();
+/** A host's preview (`data:image/jpeg|png|webp;base64,…`) as a `blob:` address of this page, or null. */
+function localCopy(preview: string | undefined): string | null {
+  const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=\s]+)$/.exec(preview ?? '');
+  if (!m) return null;
+  try {
+    const bytes = Uint8Array.from(atob(m[2].replace(/\s+/g, '')), (c) => c.charCodeAt(0));
+    return URL.createObjectURL(new Blob([bytes], { type: m[1] }));
+  } catch {
+    return null;
+  }
+}
 /** Whether a clipboard or a drop carries an image file. */
 function holdsImageFile(data: DataTransfer | null | undefined): boolean {
   if (!data) return false;
@@ -766,10 +816,29 @@ window.ResonanceEditor = {
       case 'insertCard':
         if (!args.href?.startsWith('/card/')) return false;
         return chain.insertContent({ type: 'cardEmbed', attrs: { href: args.href, title: args.title ?? '' } }).run();
-      // The host uploads the photo (/api/upload) and hands over its public URL.
+      // The host uploads the photo (/api/upload) and hands over its public URL: after a picked node, never over it.
       case 'insertImage':
         if (!args.src || localPicture(args.src)) return false;
-        return chain.insertContent({ type: 'image', attrs: { src: args.src, alt: args.alt ?? '' } }).run();
+        insertPictures(editor, [{ src: args.src, alt: args.alt ?? '' }]);
+        return true;
+      // A photo shown at once while the host uploads it, then its address (or its leaving) by the same id.
+      case 'insertPendingImage': {
+        if (!args.id || pendingPictures.has(args.id)) return false;
+        const local = localCopy(args.preview);
+        if (!local) return false;
+        pendingPictures.set(args.id, local);
+        insertPictures(editor, [{ src: local, alt: args.alt ?? '' }]);
+        return true;
+      }
+      case 'settleImage': {
+        const local = args.id ? pendingPictures.get(args.id) : undefined;
+        if (!local || (args.src && localPicture(args.src))) return false;
+        pendingPictures.delete(args.id!);
+        swapPicture(editor, local, args.src || null);
+        // The <img> keeps drawing the local copy until the uploaded one has loaded: let it go a while later.
+        setTimeout(() => URL.revokeObjectURL(local), 60_000);
+        return true;
+      }
       case 'undo': return chain.undo().run();
       case 'redo': return chain.redo().run();
       // The link sheet's 完成 and 移除連結, on the selection the story kept while the sheet was up.

@@ -802,6 +802,8 @@ class WriterStepsTest {
         val m = model(draft(written))
         val said = mutableListOf<String>()
         m.onStoryPictureError = { said += it }
+        // No copy to show it from meanwhile: it goes in once stored.
+        m.storyPicturePreview = { null }
         // Unreadable (or not encodable): 讀不出這張圖片.
         m.insertPicture { throw IllegalStateException("not a picture") }
         withTimeout(2_000) { while (m.uploadingInline) delay(10) }
@@ -817,6 +819,38 @@ class WriterStepsTest {
         m.insertPicture { byteArrayOf(1, 2, 3) }
         withTimeout(2_000) { while (m.uploadingInline) delay(10) }
         assertEquals(listOf("insertImage" to mapOf("src" to "https://img.example/photo.jpg", "alt" to "photo.jpg")), editor.commands)
+    }
+
+    // 2026-11-29: a story picture is in the story at once, from a small copy under the island's shimmer, and takes
+    // its uploaded address when the upload is in — or leaves the story when it fails. A second one may go up meanwhile.
+    @Test fun aStoryPictureShowsAtOnceThenTakesItsUploadedAddress() = runBlocking {
+        val m = model(draft(written))
+        val said = mutableListOf<String>()
+        m.onStoryPictureError = { said += it }
+        m.storyPicturePreview = { "data:image/jpeg;base64,AAAA" }
+        m.insertPicture { byteArrayOf(1, 2, 3) }
+        withTimeout(2_000) { while (m.uploadingInline) delay(10) }
+        val (pend, pendArgs) = editor.commands[0]
+        assertEquals("insertPendingImage", pend)
+        assertEquals("data:image/jpeg;base64,AAAA", pendArgs["preview"])
+        val id = pendArgs.getValue("id")
+        assertEquals("settleImage" to mapOf("id" to id, "src" to "https://img.example/photo.jpg"), editor.commands[1])
+        assertEquals(2, editor.commands.size)
+        // Its upload failed: taken back out, and said.
+        calls.uploadFails = IOException("offline")
+        m.insertPicture { byteArrayOf(1, 2, 3) }
+        withTimeout(2_000) { while (m.uploadingInline) delay(10) }
+        val failedId = editor.commands[2].second.getValue("id")
+        assertTrue(failedId != id)
+        assertEquals("settleImage" to mapOf("id" to failedId), editor.commands[3])
+        assertEquals(listOf("圖片上傳失敗，請再試一次"), said)
+        // Two at once: neither refused.
+        calls.uploadFails = null
+        m.insertPicture { byteArrayOf(1, 2, 3) }
+        m.insertPicture { byteArrayOf(4, 5, 6) }
+        withTimeout(2_000) { while (m.uploadingInline) delay(10) }
+        assertEquals(2, editor.commands.drop(4).count { it.first == "insertPendingImage" })
+        assertEquals(2, editor.commands.drop(4).count { it.first == "settleImage" && it.second["src"] != null })
     }
 
     // The title

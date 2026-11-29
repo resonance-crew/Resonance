@@ -291,6 +291,71 @@ describe('the editor island', () => {
       expect(island.exec('insertImage', { src: 'https://cdn.resonance.channel/p.webp' })).toBe(true);
       expect(island.getMarkdown()).toContain('![](https://cdn.resonance.channel/p.webp)');
     });
+
+    // 2026-11-29 (the web's twin, 1edde01f): a picture inserted into an empty line was left picked, so the next one
+    // took its place.
+    it('puts a second picture after the first, never over it, the caret after the last', async () => {
+      const island = await open('layout=canvas');
+      island.setMarkdown('');
+      island.focus();
+      expect(island.exec('insertImage', { src: 'https://img.resonance.channel/a.webp', alt: 'a' })).toBe(true);
+      expect(island.exec('insertImage', { src: 'https://img.resonance.channel/b.webp', alt: 'b' })).toBe(true);
+      const md = island.getMarkdown();
+      expect(md).toContain('![a](https://img.resonance.channel/a.webp)');
+      expect(md.indexOf('a.webp')).toBeLessThan(md.indexOf('b.webp'));
+      expect(pictures()).toBe(2);
+    });
+
+    describe('shown at once while the host uploads it', () => {
+      const realCreate = URL.createObjectURL;
+      const realRevoke = URL.revokeObjectURL;
+      let made = 0;
+      beforeEach(() => {
+        URL.createObjectURL = () => `blob:resonance-editor://x/pending-${++made}`;
+        URL.revokeObjectURL = () => {};
+      });
+      afterEach(() => {
+        URL.createObjectURL = realCreate;
+        URL.revokeObjectURL = realRevoke;
+      });
+      const preview = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
+
+      it('draws the host’s copy under a shimmer, saves nothing for it, then takes the uploaded address', async () => {
+        const island = await open('layout=canvas');
+        island.setMarkdown('一句話');
+        island.focus();
+        expect(island.exec('insertPendingImage', { id: 'p1', preview, alt: 'photo.jpg' })).toBe(true);
+        const figure = root().querySelector<HTMLElement>('.story-picture')!;
+        expect(figure).toHaveClass('uploading');
+        expect(figure).toHaveAttribute('aria-busy', 'true');
+        expect(figure.querySelector('img')!.getAttribute('src')).toMatch(/^blob:/);
+        expect(island.getMarkdown()).toBe('一句話');
+
+        expect(island.exec('settleImage', { id: 'p1', src: 'https://img.resonance.channel/p1.webp' })).toBe(true);
+        expect(island.getMarkdown()).toContain('![photo.jpg](https://img.resonance.channel/p1.webp)');
+        // The same element, now the uploaded picture's.
+        expect(root().querySelector('.story-picture')).toBe(figure);
+        expect(figure).not.toHaveClass('uploading');
+        expect(figure.querySelector('img')!.getAttribute('src')).toBe('https://img.resonance.channel/p1.webp');
+        // Settled once.
+        expect(island.exec('settleImage', { id: 'p1', src: 'https://img.resonance.channel/p1.webp' })).toBe(false);
+      });
+
+      it('takes a picture whose upload failed back out, and refuses what it can’t show', async () => {
+        const island = await open('layout=canvas');
+        island.setMarkdown('一句話');
+        island.focus();
+        expect(island.exec('insertPendingImage', { id: 'p2', preview })).toBe(true);
+        expect(island.exec('insertPendingImage', { id: 'p2', preview })).toBe(false);
+        expect(island.exec('settleImage', { id: 'p2' })).toBe(true);
+        expect(pictures()).toBe(0);
+        expect(island.getMarkdown()).toBe('一句話');
+        expect(island.exec('insertPendingImage', { id: 'p3', preview: 'https://elsewhere.example/p.jpg' })).toBe(false);
+        expect(island.exec('insertPendingImage', { id: 'p4', preview: 'data:image/svg+xml;base64,PHN2Zy8+' })).toBe(false);
+        expect(island.exec('settleImage', { id: 'unknown', src: 'https://img.resonance.channel/x.webp' })).toBe(false);
+        expect(pictures()).toBe(0);
+      });
+    });
   });
 
   describe('its height (audit X3)', () => {

@@ -115,7 +115,9 @@ final class WriteModel {
     private(set) var suggestingTags = false
     var tagError: String?
     private(set) var uploadingCover = false
-    private(set) var uploadingInline = false
+    /// Story pictures on their way (each shown in the story meanwhile): more than one when a second is pasted.
+    private var inlineUploads = 0
+    var uploadingInline: Bool { inlineUploads > 0 }
     private(set) var generating = false
     /// The illustration's in-progress pass while it renders.
     private(set) var partialPreview: UIImage?
@@ -940,19 +942,40 @@ final class WriteModel {
     /// A photo inside the story (the format bar's 插入圖片). Its trouble is said in the writing step,
     /// in the app's toast (round 8 §3) — never in the cover's place: one that can't be read (nil) or
     /// made a JPEG is 讀不出這張圖片, one the upload refused 圖片上傳失敗.
+    ///
+    /// It is in the story at once (2026-11-29, the owner: 「圖片上傳期間能顯示動畫」): the island draws a small copy
+    /// under a shimmer while it uploads (`insertPendingImage`), then takes its uploaded address in its place, or
+    /// takes it out when the upload fails (`settleImage`) — the island puts a picture after a picked one, never
+    /// over it, so a second picture goes below the first.
     func insertImage(_ image: UIImage?, filename: String) async {
-        guard !uploadingInline else { return }
         guard let image, let data = CoverImage.jpeg(image) else {
             tell(L10n.Write.Editor.imageUnsupported)
             return
         }
-        uploadingInline = true
-        defer { uploadingInline = false }
+        inlineUploads += 1
+        defer { inlineUploads -= 1 }
+        let id = UUID().uuidString
+        let preview = CoverImage.jpeg(image, maxSide: Self.previewSide, quality: 0.6).map { "data:image/jpeg;base64,\($0.base64EncodedString())" }
+        if let preview { toIsland("insertPendingImage", ["id": id, "preview": preview, "alt": filename]) }
         if let url = try? await upload(data, filename) {
-            editor.exec("insertImage", ["src": url.absoluteString, "alt": filename])
+            if preview != nil {
+                toIsland("settleImage", ["id": id, "src": url.absoluteString])
+            } else {
+                toIsland("insertImage", ["src": url.absoluteString, "alt": filename])
+            }
         } else {
+            if preview != nil { toIsland("settleImage", ["id": id]) }
             tell(L10n.Write.Editor.imageUploadError)
         }
+    }
+
+    /// The longer side of the copy a story picture is shown from while it uploads (enough for the column).
+    static let previewSide: CGFloat = 1200
+
+    /// A story picture's command to the island (a test's stand-in records them).
+    @ObservationIgnored var islandPicture: ((String, [String: String]) -> Void)?
+    private func toIsland(_ command: String, _ args: [String: String]) {
+        if let islandPicture { islandPicture(command, args) } else { editor.exec(command, args) }
     }
 
     /// A picture pasted into the story (audit X6): the island lets it go — it never keeps a `blob:` or `data:`

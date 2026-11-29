@@ -32,6 +32,7 @@ import com.resonance.kit.l10n.Strings
 import com.resonance.kit.story.PlainText
 import java.io.ByteArrayOutputStream
 import java.time.LocalTime
+import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -252,8 +253,9 @@ class WriteModel(
         private set
     var uploadingCover by mutableStateOf(false)
         private set
-    var uploadingInline by mutableStateOf(false)
-        private set
+    /** Story pictures on their way (each shown in the story meanwhile): more than one when a second is pasted. */
+    private var inlineUploads by mutableIntStateOf(0)
+    val uploadingInline: Boolean get() = inlineUploads > 0
     var generating by mutableStateOf(false)
         private set
     /** The illustration's in-progress pass while it renders. */
@@ -1168,11 +1170,17 @@ class WriteModel(
      * puts it at the story's caret. One that can't be read or encoded says 讀不出這張圖片; an upload
      * that fails says 圖片上傳失敗 — both where the writing is ([onStoryPictureError], the shell's
      * toast), never in the cover's slot.
+     *
+     * It is in the story at once (2026-11-29, the owner: 「圖片上傳期間能顯示動畫」): the island draws a small copy
+     * ([storyPicturePreview]) under a shimmer while it uploads (`insertPendingImage`), then takes its uploaded
+     * address in its place, or takes it out when the upload fails (`settleImage`) — the island puts a picture
+     * after a picked one, never over it, so a second picture goes below the first. One pasted while another is
+     * on its way goes up too.
      */
     internal fun insertPicture(read: suspend () -> ByteArray) {
-        if (uploadingInline) return
-        uploadingInline = true
+        inlineUploads += 1
         scope.launch {
+            var pendingId: String? = null
             try {
                 val jpeg = try {
                     read().takeIf { it.isNotEmpty() } ?: throw IllegalArgumentException("empty picture")
@@ -1182,16 +1190,41 @@ class WriteModel(
                     onStoryPictureError(L10n.Write.Editor.imageUnsupported)
                     return@launch
                 }
+                val preview = try {
+                    storyPicturePreview(jpeg)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    null
+                }
+                if (preview != null) {
+                    val id = UUID.randomUUID().toString()
+                    editor.exec("insertPendingImage", mapOf("id" to id, "preview" to preview, "alt" to "photo.jpg"))
+                    pendingId = id
+                }
                 val url = writing.upload(jpeg, "photo.jpg")
-                editor.exec("insertImage", mapOf("src" to url, "alt" to "photo.jpg"))
+                val id = pendingId
+                pendingId = null
+                if (id != null) editor.exec("settleImage", mapOf("id" to id, "src" to url))
+                else editor.exec("insertImage", mapOf("src" to url, "alt" to "photo.jpg"))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 onStoryPictureError(L10n.Write.Editor.imageUploadError)
             } finally {
-                uploadingInline = false
+                // Shown but never stored (a failed upload, or the writer gone meanwhile): out of the story.
+                pendingId?.let { editor.exec("settleImage", mapOf("id" to it)) }
+                inlineUploads -= 1
             }
         }
+    }
+
+    /**
+     * The copy a story picture is shown from while it uploads: a `data:image/jpeg;base64,` of at most
+     * [CoverImage.PREVIEW_SIDE] on its long side; null when it can't be made (the picture then goes in once stored).
+     */
+    internal var storyPicturePreview: suspend (ByteArray) -> String? = { jpeg ->
+        withContext(Dispatchers.Default) { CoverImage.preview(jpeg) }
     }
 
     companion object {
@@ -1359,6 +1392,26 @@ object CoverImage {
     fun jpeg(bitmap: Bitmap): ByteArray = ByteArrayOutputStream().use {
         bitmap.compress(Bitmap.CompressFormat.JPEG, 85, it)
         it.toByteArray()
+    }
+
+    /** The longer side of the copy a story picture is shown from while it uploads (enough for the column). */
+    const val PREVIEW_SIDE = 1200
+
+    /** A story picture's [PREVIEW_SIDE] copy as a `data:image/jpeg;base64,` (WriteModel.insertPicture); null: unreadable. */
+    fun preview(jpeg: ByteArray): String? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size, bounds)
+        val long = max(bounds.outWidth, bounds.outHeight)
+        if (long <= 0) return null
+        var sample = 1
+        while (long / (sample * 2) >= PREVIEW_SIDE) sample *= 2
+        val bitmap = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
+        val bytes = ByteArrayOutputStream().use {
+            bitmap.compress(Bitmap.CompressFormat.JPEG, 60, it)
+            it.toByteArray()
+        }
+        bitmap.recycle()
+        return "data:image/jpeg;base64," + java.util.Base64.getEncoder().encodeToString(bytes)
     }
 
     /**

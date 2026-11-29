@@ -27,7 +27,7 @@ import { LatinMarks } from '@/lib/markdown/latinMarks';
 import type { StoryScript } from '@/lib/text/script';
 import '@/styles/story.css';
 import { OrganicImageNode } from './OrganicImageNode';
-import { insertPictures, swapPicture } from './pictureInsert';
+import { insertPictures, swapPicture } from '@/lib/markdown/pictureInsert';
 import { CardEmbedNode } from './CardEmbedNode';
 import { CurvedBlockquoteNode } from './CurvedBlockquoteNode';
 import { bubbleShows, FormatBubble } from './FormatBubble';

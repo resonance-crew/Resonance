@@ -1079,6 +1079,44 @@ private let inTheTrash = APIFailure(code: "conflict", message: "This card is in 
         #expect(told.count == 2)
     }
 
+    /// 2026-11-29: a story picture is in the story at once, from a small copy under the island's shimmer, and takes
+    /// its uploaded address when the upload is in — or leaves the story when it fails. A second one may go up meanwhile.
+    @Test func aStoryPictureShowsAtOnceThenTakesItsUploadedAddress() async {
+        let model = WriteModel(drafts: nil, writing: writing(), calls: ServerCalls().calls, opened: card())
+        var told: [String] = []
+        var sent: [(String, [String: String])] = []
+        model.tell = { told.append($0) }
+        model.islandPicture = { sent.append(($0, $1)) }
+        var finish: [CheckedContinuation<URL, Error>] = []
+        model.upload = { _, _ in try await withCheckedThrowingContinuation { finish.append($0) } }
+
+        let first = Task { await model.insertImage(photo, filename: "photo.jpg") }
+        #expect(await eventually { finish.count == 1 })
+        #expect(sent.map(\.0) == ["insertPendingImage"])
+        let id = sent[0].1["id"] ?? ""
+        #expect(!id.isEmpty)
+        #expect(sent[0].1["preview"]?.hasPrefix("data:image/jpeg;base64,") == true)
+        #expect(model.uploadingInline)
+        // A second, pasted while the first is on its way: shown too, not refused.
+        let second = Task { await model.insertImage(photo, filename: "pasted.jpg") }
+        #expect(await eventually { finish.count == 2 })
+        #expect(sent.map(\.0) == ["insertPendingImage", "insertPendingImage"])
+        let secondId = sent[1].1["id"] ?? ""
+        #expect(secondId != id)
+
+        finish[0].resume(returning: URL(string: "https://img.example.test/a.webp")!)
+        await first.value
+        #expect(sent[2].0 == "settleImage")
+        #expect(sent[2].1 == ["id": id, "src": "https://img.example.test/a.webp"])
+        #expect(model.uploadingInline)
+        finish[1].resume(throwing: URLError(.timedOut))
+        await second.value
+        #expect(sent[3].0 == "settleImage")
+        #expect(sent[3].1 == ["id": secondId])
+        #expect(told == [L10n.Write.Editor.imageUploadError])
+        #expect(!model.uploadingInline)
+    }
+
     /// A picture pasted into the story (audit X6): the island says so and lets it go; the pasteboard's picture is
     /// uploaded as a picked photo is, with the same toast when there is none to read.
     @Test func aPastedPictureIsUploadedAsAPickedOneIs() async {
