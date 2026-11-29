@@ -40,6 +40,8 @@ const STEP_PARAM = 'step';
  * and dropped from the address, so going back to writing (or a reload) doesn't carry it.
  */
 const AUDIENCE_PARAM = 'audience';
+/** How long leaving from the step waits for its entry's popstate before it leaves anyway. */
+const POP_WAIT_MS = 800;
 function stepIn(search: string): WriterStep {
   return new URLSearchParams(search).get(STEP_PARAM) === 'publish' ? 'publish' : 'write';
 }
@@ -119,7 +121,10 @@ export function WriteWorkspace({
       setStep(now);
       const go = afterPop.current;
       afterPop.current = null;
-      go?.();
+      // After the router has heard this popstate too: Next restores the popped entry in its own listener, and a
+      // navigation started before that restore (ours, when ours was added first — a page hydrated in one pass) is
+      // discarded by it, which left the writer on screen after 儲存 (2026-11-29).
+      if (go) window.setTimeout(go, 0);
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
@@ -153,6 +158,12 @@ export function WriteWorkspace({
     if (pushedStep.current) {
       afterPop.current = go;
       window.history.back();
+      // The way back heard nothing (no entry to pop after all): leave from here rather than stay.
+      window.setTimeout(() => {
+        if (afterPop.current !== go) return;
+        afterPop.current = null;
+        go();
+      }, POP_WAIT_MS);
     } else go();
   };
 

@@ -320,6 +320,37 @@ describe('the publish step', () => {
     expect(push).not.toHaveBeenCalled();
   });
 
+  // 2026-11-29: 儲存 sometimes left the writer on screen. Next restores the popped entry in its own popstate
+  // listener, and discards a navigation started before that restore — ours, when ours was added first.
+  it('goes to the kept card only after every popstate listener — the router’s own — has heard the pop', async () => {
+    renderWithIntl(<WriteWorkspace title={en.write.editTitle} locale="en" initial={{ id: 'draft', story: 'x' }} />);
+    await userEvent.click(nextButton());
+    // A listener added after the workspace's, as the router's is on a page hydrated in one pass.
+    const replacedBeforeRouter: boolean[] = [];
+    const router = () => replacedBeforeRouter.push(replace.mock.calls.length > 0);
+    window.addEventListener('popstate', router);
+    try {
+      await userEvent.click(screen.getByRole('button', { name: 'Keep as a private card' }));
+      await waitFor(() => expect(replace).toHaveBeenCalledWith('/card/draft'));
+      expect(replacedBeforeRouter).toEqual([false]);
+    } finally {
+      window.removeEventListener('popstate', router);
+    }
+  });
+
+  it('still shows the kept card when the way back pops nothing', async () => {
+    renderWithIntl(<WriteWorkspace title={en.write.editTitle} locale="en" initial={{ id: 'draft', story: 'x' }} />);
+    await userEvent.click(nextButton());
+    const historyBack = vi.spyOn(window.history, 'back').mockImplementation(() => {});
+    try {
+      await userEvent.click(screen.getByRole('button', { name: 'Keep as a private card' }));
+      expect(historyBack).toHaveBeenCalled();
+      await waitFor(() => expect(replace).toHaveBeenCalledWith('/card/draft'), { timeout: 2000 });
+    } finally {
+      historyBack.mockRestore();
+    }
+  });
+
   it('opens at the step when its address says so (a reload), and loses the step from it in place', async () => {
     screenAtSplit(false);
     window.history.replaceState(null, '', '/en/write/draft?step=publish');
