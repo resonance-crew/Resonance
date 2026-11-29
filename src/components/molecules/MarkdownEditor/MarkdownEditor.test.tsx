@@ -24,6 +24,10 @@ const noRect = () => new DOMRect(0, 0, 0, 0);
 Range.prototype.getBoundingClientRect ??= noRect;
 Range.prototype.getClientRects ??= () => [] as unknown as DOMRectList;
 Document.prototype.elementFromPoint ??= () => null;
+// A picture on its way is shown from this device: jsdom has no object URLs.
+let objectUrls = 0;
+URL.createObjectURL ??= () => `blob:http://localhost/${++objectUrls}`;
+URL.revokeObjectURL ??= () => {};
 
 /** The Tiptap editor behind a story field (Tiptap hangs it on its DOM). */
 const editorOf = (field: HTMLElement) => (field as unknown as { editor: Editor }).editor;
@@ -258,6 +262,93 @@ describe('the canvas', () => {
     const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
     fireEvent.change(input, { target: { files: [new File(['x'], 'lost.webp', { type: 'image/webp' })] } });
     await waitFor(() => expect(toast.show).toHaveBeenCalledWith({ message: en.write.editor.imageUploadError }));
+  });
+
+  // 2026-11-29: a picture pasted while the last one was still picked (framed) took its place.
+  it('keeps every pasted picture, in order, each going in after the last — never over the picked one', async () => {
+    pointer(true);
+    const onChange = vi.fn();
+    renderWithIntl(<MarkdownEditor variant="canvas" value="" onChange={onChange} ariaLabel="Story" />);
+    const story = await screen.findByRole('textbox', { name: 'Story' });
+    const editor = editorOf(story);
+    act(() => void editor.commands.focus());
+    // jsdom has no DataTransfer: what the paste handlers read of one.
+    const paste = (name: string) => {
+      const files = [new File(['x'], name, { type: 'image/png' })];
+      fireEvent.paste(story, { clipboardData: { files, types: ['Files'], getData: () => '' } });
+    };
+    paste('first.png');
+    await waitFor(() => expect(onChange).toHaveBeenLastCalledWith(expect.stringContaining('first.png')));
+    // Picked, as a click on it leaves it: the next paste still goes after it.
+    act(() => void editor.commands.setNodeSelection(0));
+    paste('second.png');
+    await waitFor(() => expect(onChange).toHaveBeenLastCalledWith(expect.stringContaining('second.png')));
+    const md = onChange.mock.lastCall![0] as string;
+    expect(md).toContain('![first.png](https://img.example.com/first.png)');
+    expect(md.indexOf('first.png')).toBeLessThan(md.indexOf('second.png'));
+    expect(story.querySelectorAll('.story-picture img')).toHaveLength(2);
+  });
+
+  it('shows a picture at once, from this device, under a shimmer — and saves it only once it is stored', async () => {
+    pointer(true);
+    let finish: (v: { publicUrl: string; key: string }) => void = () => {};
+    vi.mocked(uploadImageFile).mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+    const onChange = vi.fn();
+    const onUploadingChange = vi.fn();
+    const { container } = renderWithIntl(
+      <MarkdownEditor variant="canvas" value="A line" onChange={onChange} onUploadingChange={onUploadingChange} ariaLabel="Story" />,
+    );
+    const story = await screen.findByRole('textbox', { name: 'Story' });
+    act(() => void editorOf(story).chain().focus().setTextSelection(7).run());
+    const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+    fireEvent.change(input, { target: { files: [new File(['x'], 'slow.webp', { type: 'image/webp' })] } });
+
+    const picture = await waitFor(() => {
+      const el = story.querySelector<HTMLElement>('.story-picture');
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    expect(picture).toHaveAttribute('aria-busy', 'true');
+    expect(picture.querySelector('img')!.getAttribute('src')).toMatch(/^blob:/);
+    expect(onUploadingChange).toHaveBeenLastCalledWith(true);
+    // Nothing saved for it meanwhile: no address no one else could open.
+    for (const [md] of onChange.mock.calls) expect(md).not.toContain('blob:');
+
+    await act(async () => finish({ publicUrl: 'https://img.example.com/slow.webp', key: 'k' }));
+    await waitFor(() => expect(onChange).toHaveBeenLastCalledWith(expect.stringContaining('![slow.webp](https://img.example.com/slow.webp)')));
+    expect(story.querySelector('.story-picture')).not.toHaveAttribute('aria-busy');
+    await waitFor(() => expect(onUploadingChange).toHaveBeenLastCalledWith(false));
+  });
+
+  it('takes a picture that could not be stored back out of the story', async () => {
+    pointer(true);
+    vi.mocked(uploadImageFile).mockRejectedValueOnce(new Error('offline'));
+    const { container } = renderWithIntl(<MarkdownEditor variant="canvas" value="A line" onChange={vi.fn()} ariaLabel="Story" />);
+    const story = await screen.findByRole('textbox', { name: 'Story' });
+    act(() => void editorOf(story).chain().focus().setTextSelection(7).run());
+    const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+    fireEvent.change(input, { target: { files: [new File(['x'], 'lost.webp', { type: 'image/webp' })] } });
+    await waitFor(() => expect(toast.show).toHaveBeenCalledWith({ message: en.write.editor.imageUploadError }));
+    expect(story.querySelector('.story-picture')).toBeNull();
+  });
+
+  // Tiptap cancels a dragstart on a React node view unless the press began on a `data-drag-handle`: without one a
+  // picture could be picked but never dragged.
+  it('lets a picture be dragged', async () => {
+    pointer(true);
+    renderWithIntl(<MarkdownEditor variant="canvas" value={'A line\n\n![postbox](https://img.example.com/p.webp)'} onChange={vi.fn()} ariaLabel="Story" />);
+    const story = await screen.findByRole('textbox', { name: 'Story' });
+    const img = await waitFor(() => {
+      const el = story.querySelector<HTMLImageElement>('.story-picture img');
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    const view = story.querySelector<HTMLElement>('.react-renderer.node-image')!;
+    fireEvent.mouseDown(img);
+    const dataTransfer = { setData: () => {}, getData: () => '', clearData: () => {}, setDragImage: () => {}, types: [], files: [] };
+    const started = fireEvent.dragStart(view, { dataTransfer });
+    expect(started).toBe(true);
+    fireEvent.mouseUp(document);
   });
 
   it('opens the card picker from the keyboard bar', async () => {

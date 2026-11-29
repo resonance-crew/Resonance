@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useRef } from 'react';
+import { useMemo, useRef, type ReactNode } from 'react';
 import { storyPictureShape } from '@/lib/design/storyPicture';
 import { INK_STRONG } from '@/lib/design/strokes';
 import { useElementSize } from '@/lib/hooks/useElementSize';
@@ -16,6 +16,8 @@ export interface OrganicStoryImageProps {
   draggable?: boolean;
   /** Class on the outer box — lets the host own the image's place in the flow. */
   className?: string;
+  /** Laid over the picture inside its curve (the writer's shimmer while a picture uploads). */
+  overlay?: ReactNode;
 }
 
 /**
@@ -40,6 +42,7 @@ export function OrganicStoryImage({
   framed = false,
   draggable,
   className,
+  overlay,
 }: OrganicStoryImageProps) {
   const ref = useRef<HTMLSpanElement>(null);
   const { w, h } = useElementSize(ref);
@@ -67,6 +70,7 @@ export function OrganicStoryImage({
         ref={ref}
         style={{
           display: 'block',
+          position: overlay ? 'relative' : undefined,
           lineHeight: 0,
           maxWidth: '100%',
           clipPath: clip ? `path('${clip}')` : undefined,
@@ -91,6 +95,7 @@ export function OrganicStoryImage({
             transform: clip ? `scale(${(w + bleed * 2) / w}, ${(h + bleed * 2) / h})` : undefined,
           }}
         />
+        {overlay}
       </span>
       {framed && clip && (
         <svg

@@ -15,7 +15,8 @@ function CardEmbedView({ node, selected, deleteNode }: NodeViewProps) {
   const data = useCardEmbed(href);
   const ready = data.status === 'ready';
   return (
-    <NodeViewWrapper className={`${styles.cardEmbedNode} story-embed`} data-selected={selected || undefined}>
+    // Its own drag handle, as the picture's and the link card's: without one Tiptap starts no drag.
+    <NodeViewWrapper className={`${styles.cardEmbedNode} story-embed`} data-selected={selected || undefined} data-drag-handle="">
       <EmbedStoryCard
         title={ready ? data.card.thoughtCore : String(node.attrs.title ?? '')}
         author={ready ? data.author?.handle : undefined}

@@ -66,6 +66,11 @@ export const SpacedParagraph = Paragraph.extend({
   },
 });
 
+/** A picture shown from this device while it uploads (an object URL), never one stored. */
+export function isLocalPicture(src: string): boolean {
+  return src.startsWith('blob:');
+}
+
 /**
  * Images are block nodes here, so they serialize as their own Markdown block.
  * tiptap-markdown's default is the *inline* image serializer, which writes the
@@ -77,8 +82,11 @@ export const BlockImage = Image.extend({
     return {
       markdown: {
         serialize(state: MarkdownSerializerState, node: PMNode) {
-          const alt = state.esc(String(node.attrs.alt ?? ''));
           const src = String(node.attrs.src ?? '');
+          // A picture still on its way (the web writer shows it from this device, `blob:`, while it uploads) is
+          // not part of the story yet: a save meanwhile writes nothing for it, never an address no one else can open.
+          if (isLocalPicture(src)) return;
+          const alt = state.esc(String(node.attrs.alt ?? ''));
           const title = node.attrs.title ? ` "${state.esc(String(node.attrs.title))}"` : '';
           state.write(`![${alt}](${src}${title})`);
           state.closeBlock(node);

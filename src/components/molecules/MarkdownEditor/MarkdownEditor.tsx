@@ -27,6 +27,7 @@ import { LatinMarks } from '@/lib/markdown/latinMarks';
 import type { StoryScript } from '@/lib/text/script';
 import '@/styles/story.css';
 import { OrganicImageNode } from './OrganicImageNode';
+import { insertPictures, swapPicture } from './pictureInsert';
 import { CardEmbedNode } from './CardEmbedNode';
 import { CurvedBlockquoteNode } from './CurvedBlockquoteNode';
 import { bubbleShows, FormatBubble } from './FormatBubble';
@@ -166,6 +167,16 @@ function MarkdownEditorImpl({
   const cardModalLoaded = useOpenedOnce(cardModalOpen);
   const [uploadingCount, setUploadingCount] = useState(0);
   const [imageError, setImageError] = useState<string | null>(null);
+  // The object URLs pictures on their way are shown from, let go when the editor goes (an <img> that switched to
+  // the stored copy keeps drawing the local one until that has loaded, so they aren't revoked at the swap).
+  const localPictures = useRef(new Set<string>());
+  useEffect(() => {
+    const urls = localPictures.current;
+    return () => {
+      for (const url of urls) URL.revokeObjectURL(url);
+      urls.clear();
+    };
+  }, []);
   // The link editor (round 17 §6.2: the house dialog): its session while it is open, and a count of its openings.
   const [linkSession, setLinkSession] = useState<LinkSession | null>(null);
   const [linkKey, setLinkKey] = useState(0);
@@ -334,6 +345,36 @@ function MarkdownEditorImpl({
     if (keyboardUp && editor && !editor.isDestroyed && editor.isFocused) editor.commands.scrollIntoView();
   }, [keyboardUp, editor]);
 
+  // The writer's page takes a picture dropped anywhere on it, not only on the story's lines: dropped in its margins,
+  // beside or under the story, or on the title, it goes into the story at the nearest place — where the browser
+  // would otherwise open the file in the writer's place. A drop something else took (the cover's slot) is left to it.
+  useEffect(() => {
+    if (!canvas || !editor) return;
+    const shown = () => !editor.isDestroyed && editor.view.dom.getClientRects().length > 0;
+    const carriesFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes('Files');
+    const onDragOver = (e: DragEvent) => {
+      if (e.defaultPrevented || !carriesFiles(e) || !shown()) return;
+      e.preventDefault();
+    };
+    const onDrop = (e: DragEvent) => {
+      if (e.defaultPrevented || !shown()) return;
+      const files = imageFiles(e.dataTransfer?.files);
+      if (files.length === 0) return;
+      e.preventDefault();
+      const box = editor.view.dom.getBoundingClientRect();
+      const left = Math.min(Math.max(e.clientX, box.left + 1), box.right - 1);
+      const top = Math.min(Math.max(e.clientY, box.top + 1), box.bottom - 1);
+      const at = editor.view.posAtCoords({ left, top })?.pos ?? editor.state.doc.content.size;
+      insertImagesRef.current(files, at);
+    };
+    document.addEventListener('dragover', onDragOver);
+    document.addEventListener('drop', onDrop);
+    return () => {
+      document.removeEventListener('dragover', onDragOver);
+      document.removeEventListener('drop', onDrop);
+    };
+  }, [canvas, editor]);
+
   const uploading = uploadingCount > 0;
   useEffect(() => {
     onUploadingChange?.(uploading);
@@ -406,23 +447,22 @@ function MarkdownEditorImpl({
   }, [seed, toolbarSteps]);
 
   insertImagesRef.current = (files, pos) => {
+    if (!editor || editor.isDestroyed || files.length === 0) return;
+    setImageError(null);
+    // Every picture is in the story at once, shown from this device (an object URL) under a shimmer while it
+    // uploads (OrganicImageNode); its stored address takes the local one's place when it is in, or it leaves the
+    // story if it can't be stored. A save meanwhile writes nothing for it (BlockImage: isLocalPicture).
+    const pictures = files.map((file) => ({ file, local: URL.createObjectURL(file) }));
+    for (const p of pictures) localPictures.current.add(p.local);
+    insertPictures(editor, pictures.map((p) => ({ src: p.local, alt: p.file.name })), pos);
+    setUploadingCount((c) => c + pictures.length);
     void (async () => {
-      if (!editor) return;
-      setImageError(null);
-      setUploadingCount((c) => c + files.length);
-      let insertAt = pos;
-      for (const file of files) {
+      for (const p of pictures) {
         try {
-          const { publicUrl } = await uploadImageFile(file);
-          const node = { type: 'image', attrs: { src: publicUrl, alt: file.name } };
-          if (insertAt != null) {
-            const max = editor.state.doc.content.size;
-            editor.chain().focus().insertContentAt(Math.min(insertAt, max), node).run();
-            insertAt = undefined; // subsequent files follow the cursor
-          } else {
-            editor.chain().focus().insertContent(node).run();
-          }
+          const { publicUrl } = await uploadImageFile(p.file);
+          swapPicture(editor, p.local, publicUrl);
         } catch (e) {
+          swapPicture(editor, p.local, null);
           const why = t(e instanceof UnsupportedImage ? 'imageUnsupported' : 'imageUploadError');
           setImageError(why);
           // On the writer's page the line sits under the story, which may be scrolled far from where the
