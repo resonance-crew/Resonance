@@ -17,6 +17,22 @@
   --bell-inset-end: calc(var(--bell-inset) + var(--sb-hit));
 }
 
+/* The bell's dialog (NotificationBell): the list's cap leaves the window room for everything else the dialog holds
+   (the title, the close at its foot, its paddings — 145 — and the backdrop's padding, up to 64, with the wobble's
+   swing), so the dialog always fits and only its list scrolls — never the backdrop as well (two bars, 2026-11-29). */
+.bellDialog {
+  --bell-dialog-room: 232px;
+  --dialog-scroll-max: min(520px, 66vh, calc(100vh - var(--bell-dialog-room)));
+  --dialog-scroll-max: min(520px, 66vh, calc(100dvh - var(--bell-dialog-room)));
+}
+
+@media (min-width: 721px) and (hover: hover) and (pointer: fine) {
+  .bellDialog {
+    --dialog-scroll-max: min(720px, 72vh, calc(100vh - var(--bell-dialog-room)));
+    --dialog-scroll-max: min(720px, 72vh, calc(100dvh - var(--bell-dialog-room)));
+  }
+}
+
 /* Scrollable inside the dialog — the thread's「卡片與連結」modal's language: capped height, and the drawn bar
    (OrganicScrollbar) in the gutter on its right in place of the native one, standing over the bands. */
 .scrollBody {

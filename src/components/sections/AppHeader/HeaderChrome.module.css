@@ -15,10 +15,8 @@
 }
 .bg[data-scrolled] {
   opacity: 1;
-  /* once solid (92% cream at full opacity) the blur barely shows, and it was paid on every scrolled frame (the
-     perf audit's W20): only the see-through header at rest keeps it */
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
+  /* The blur stays once scrolled too: the owner, 2026-11-29, missed it (the perf audit's W20 had taken it off a
+     scrolled header, 55634aed) — what passes under the 8 % of see-through reads as frosted, not as print. */
 }
 
 .waveStroke {

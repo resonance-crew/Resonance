@@ -422,3 +422,18 @@ describe('bellHref', () => {
     expect(bellHref(bell('x', 'message', {}))).toBeNull();
   });
 });
+
+// 2026-11-29: with a long list the dialog outgrew a short window, and the backdrop scrolled as well as the list —
+// two bars. The list's cap leaves the window room for the rest of the dialog, so only the list scrolls.
+describe('the bell’s dialog', () => {
+  it('caps its list at what the window leaves past the title, the close and the margins', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const read = (f: string) => readFileSync(join(process.cwd(), f), 'utf8');
+    const css = read('src/components/sections/AppHeader/NotificationBell.module.css');
+    expect(css).toMatch(/\.bellDialog \{[^}]*--dialog-scroll-max: min\(520px, 66vh, calc\(100dvh - var\(--bell-dialog-room\)\)\);/);
+    expect(css).toMatch(/\.bellDialog \{[^}]*--dialog-scroll-max: min\(720px, 72vh, calc\(100dvh - var\(--bell-dialog-room\)\)\);/);
+    expect(css).toMatch(/\.scrollBody \{[^}]*max-height: var\(--dialog-scroll-max/);
+    expect(read('src/components/sections/AppHeader/NotificationBell.tsx')).toMatch(/className=\{styles\.bellDialog\}[\s\S]*<BellList bell=\{bell\} variant="dialog"/);
+  });
+});

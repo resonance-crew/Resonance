@@ -8,6 +8,7 @@ import { Icon } from '@/components/atoms/Icon';
 import { EmptyState } from '@/components/molecules/EmptyState/EmptyState';
 import { HandDrawnBorder } from '@/components/atoms/HandDrawnBorder/HandDrawnBorder';
 import { BellList, bellOpensPage, useBell } from './BellList';
+import styles from './NotificationBell.module.css';
 
 /**
  * The header's bell: its badge counts the viewer's unread notifications, live. It is a link to the bell's page
@@ -105,14 +106,17 @@ export function NotificationBell() {
         // A list with nothing to do at its foot: the close lies there.
         closeButton
       >
-        <h3 style={{ fontFamily: 'var(--font-heading)', fontSize: 20, marginBottom: 14 }}>
-          {tNav('notifications')}
-        </h3>
-        {fetched && items.length === 0 ? (
-          <EmptyState icon="bell" seed={37} titleAs="p" title={tApp('emptyTitle')} line={tApp('empty')} />
-        ) : (
-          <BellList bell={bell} variant="dialog" onPicked={() => setOpen(false)} />
-        )}
+        {/* The list's cap leaves room for the title, the close and the window's margins: only the list scrolls. */}
+        <div className={styles.bellDialog}>
+          <h3 style={{ fontFamily: 'var(--font-heading)', fontSize: 20, marginBottom: 14 }}>
+            {tNav('notifications')}
+          </h3>
+          {fetched && items.length === 0 ? (
+            <EmptyState icon="bell" seed={37} titleAs="p" title={tApp('emptyTitle')} line={tApp('empty')} />
+          ) : (
+            <BellList bell={bell} variant="dialog" onPicked={() => setOpen(false)} />
+          )}
+        </div>
       </Modal>
     </>
   );
