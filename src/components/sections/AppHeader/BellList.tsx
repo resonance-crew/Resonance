@@ -251,8 +251,13 @@ export function DialogScroll({ children }: { children: ReactNode }) {
   const [state, setState] = useState<'foot' | 'float'>('foot');
   useLayoutEffect(() => {
     const body = scrollRef.current;
-    const dialog = paper?.dialog.current;
-    if (!paper || !body || !dialog) return;
+    // When a Modal reopens at its previous size, `paper` is already populated on mount while React has not yet
+    // attached the ancestor dialog's ref — fall back to the DOM ancestor so the clip is computed on reopen too.
+    const dialog = paper?.dialog.current ?? body?.closest<HTMLElement>('[role="dialog"]');
+    if (!paper || !body || !dialog) {
+      setClip(undefined);
+      return;
+    }
     // Layout offsets, not the boxes on screen: the dialog pops in under a transform.
     let x = 0;
     let y = 0;

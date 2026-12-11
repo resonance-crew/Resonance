@@ -436,4 +436,37 @@ describe('the bell’s dialog', () => {
     expect(css).toMatch(/\.scrollBody \{[^}]*max-height: var\(--dialog-scroll-max/);
     expect(read('src/components/sections/AppHeader/NotificationBell.tsx')).toMatch(/className=\{styles\.bellDialog\}[\s\S]*<BellList bell=\{bell\} variant="dialog"/);
   });
+
+  // Closing and reopening the bell dialog at the same size must still clip the scrollable rows to the paper's wobbly
+  // outline so hovered row bands never spill past the left and right borders.
+  it('clips its scroll body to the modal outline on reopen too', async () => {
+    live.rows = [namedNote, namedResonance];
+    live.extras = { people: {}, cards: {} };
+    windowWhere(null);
+    const wSpy = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(480);
+    const hSpy = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(560);
+    const opSpy = vi.spyOn(HTMLElement.prototype, 'offsetParent', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.closest<HTMLElement>('[role="dialog"]');
+    });
+    try {
+      const user = userEvent.setup();
+      renderWithIntl(<NotificationBell />);
+      const trigger = screen.getByRole('link', { name: 'Notifications' });
+
+      await user.click(trigger);
+      const firstBody = screen.getByRole('dialog').querySelector<HTMLElement>('[class*="scrollBody"]')!;
+      expect(firstBody.style.clipPath).toMatch(/^path\('/);
+
+      await user.keyboard('{Escape}');
+      expect(screen.queryByRole('dialog')).toBeNull();
+
+      await user.click(trigger);
+      const secondBody = screen.getByRole('dialog').querySelector<HTMLElement>('[class*="scrollBody"]')!;
+      expect(secondBody.style.clipPath).toMatch(/^path\('/);
+    } finally {
+      wSpy.mockRestore();
+      hSpy.mockRestore();
+      opSpy.mockRestore();
+    }
+  });
 });

@@ -374,6 +374,7 @@ export function Modal({
       >
         <HandDrawnBorder
           w={w} h={h} R={R} seed={seed} mag={mag}
+          d={borderPath}
           fillColor={fillColor}
           strokeColor="transparent"
           strokeWidth={0}
@@ -384,6 +385,7 @@ export function Modal({
         <ShapeGrain w={w} h={h} d={borderPath} opacity={0.3} frequency={0.88} seed={seed} />
         <HandDrawnBorder
           w={w} h={h} R={R} seed={seed} mag={mag}
+          d={borderPath}
           strokeColor={borderColor}
           strokeWidth={INK}
           segmentsH={[3, 4]} segmentsV={[5, 6]}

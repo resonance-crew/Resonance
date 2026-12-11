@@ -167,4 +167,14 @@ describe('StoryCard over a moving stage', () => {
     expect(screen.queryByText('friend')).toBeNull();
     expect(screen.queryByText('3 min')).toBeNull();
   });
+
+  // Once measured, the card drops the straight stand-in immediately and paints its hand-drawn border at full opacity
+  // instead of cross-fading from a straight border to a wobbly one over 280ms.
+  it('draws its final hand-drawn border without a delayed stand-in morph', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const css = readFileSync(join(process.cwd(), 'src/components/molecules/StoryCard/StoryCard.module.css'), 'utf8');
+    expect(css).toMatch(/\.desktopChrome:global\(\.res-shape-stand-in\)\s*\{\s*transition:\s*none;\s*\}/);
+    expect(css).toMatch(/\.desktopChrome > :global\(\.res-shape-fade-in\)\s*\{\s*animation:\s*none;\s*\}/);
+  });
 });

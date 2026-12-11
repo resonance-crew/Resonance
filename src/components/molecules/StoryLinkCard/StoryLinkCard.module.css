@@ -18,6 +18,14 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+.card:global(.res-shape-stand-in) {
+  transition: none;
+}
+
+.card > :global(.res-shape-fade-in) {
+  animation: none;
+}
+
 .card:focus-visible {
   outline: 2px solid var(--color-terracotta-light);
   outline-offset: 3px;

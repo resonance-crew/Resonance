@@ -294,6 +294,16 @@ describe('Modal', () => {
     );
     expect(screen.getByRole('dialog').style.maxWidth).toBe('min(400px, calc(100vw - 32px))');
   });
+
+  // A Modal is client-only and already enters with resModalPopIn: its stand-in switches off without a delay and its
+  // hand-drawn paper draws at full opacity on frame 1, so no straight stand-in border lingers for 280ms and snaps off.
+  it('draws its final hand-drawn border on frame 1 without a delayed stand-in snap', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const css = readFileSync(join(process.cwd(), 'src/components/molecules/Modal/Modal.module.css'), 'utf8');
+    expect(css).toMatch(/\.dialog:global\(\.res-shape-stand-in\)\s*\{\s*transition:\s*none;\s*\}/);
+    expect(css).toMatch(/\.dialog > :global\(\.res-shape-fade-in\)\s*\{\s*animation:\s*none;\s*\}/);
+  });
 });
 
 // Round 17 review W10: a dialog that belongs to part of the page (the link editor in the writer's pane at the desktop

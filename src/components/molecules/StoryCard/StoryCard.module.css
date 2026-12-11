@@ -96,6 +96,18 @@
   inset: 0;
   pointer-events: none;
 }
+
+/* Once measured (in useLayoutEffect before the first client paint, or on
+   hydration), drop the straight stand-in and draw the wobbly paper at full
+   opacity right away so cards never morph from a straight border to a
+   hand-drawn one. SSR HTML still gets the stand-in via data-shape-pending. */
+.desktopChrome:global(.res-shape-stand-in) {
+  transition: none;
+}
+
+.desktopChrome > :global(.res-shape-fade-in) {
+  animation: none;
+}
 .mobileChrome {
   display: none;
 }

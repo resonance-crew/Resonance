@@ -26,11 +26,16 @@
   animation: resModalPopIn 280ms cubic-bezier(.2, .9, .3, 1.05);
 }
 
-/* The stand-in paper (res-shape-stand-in) stays whole until the drawn paper has
-   faded in over it (res-shape-fade-in, 280ms), then steps aside at once — a
-   cross-fade of the two would let the page's words show through mid-way. */
+/* A Modal is client-only, measured before its first paint (useElementSize's
+   layout effect), and already enters with resModalPopIn. Switching the stand-in
+   off without a delay and drawing the paper at full opacity avoids showing the
+   straight stand-in border for 280ms and snapping it off when the pop-in ends. */
 .dialog:global(.res-shape-stand-in) {
-  transition: background-color 0s linear 280ms, box-shadow 0s linear 280ms;
+  transition: none;
+}
+
+.dialog > :global(.res-shape-fade-in) {
+  animation: none;
 }
 
 /* It takes focus as a whole when it opens; that is not a keyboard target. */
