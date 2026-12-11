@@ -33,28 +33,29 @@ Page margin: `--page-pad-x` (`clamp(20px, 4vw, 48px)`). Reading column: `--measu
 
 1. **Tapping a result row doesn't change your answer.** The journey has both "tap another option on the results page to change it" (step 2) and "tap another option's row to jump to its stories" (step 3), which collide on the same row. Here a result row takes you to that option's stories (one tap to the other side, as 方方 wanted), and changing your answer is the explicit 「換一個答案」 (§4.6). The 10-minute overwrite stays a server rule.
 2. **On `/questions`, the list comes before 「給你的故事」.** The list is six short rows, the page's index. Six cards above it would push it off a phone's first screen.
-3. **The "測試版" marker sits on the header's pen line, not in the header row.** A signed-in phone's header row has no room (mark, wordmark, four glyphs), so the marker is a small tab hanging on the bar's line at every width (§1).
+3. **The "測試版" marker sits in the header row, never on the bar's pen line** (the critique's Must 1: a pill hanging under the fixed bar would float over every page's content and break the wave). From 721 it is a pill 12 after the wordmark; on a phone a small badge on the wordmark's top end (§1, the owner's call 2 taken at the critique's default).
 4. **The playground's strings are not in `src/messages/*.json`.** `scripts/apps/l10n.ts` turns every key there into app strings, and CI fails on a diff (zero-exception rule 11). They live in `src/lib/playground/messages/{zh-TW,en}.json`, which `src/i18n/request.ts` merges in as the `playground` namespace only when the flag is on (§9).
 5. **The publish step's line is a switch.** Its off state writes no link, so the card is a plain card (§7.2).
+6. **A signed-in reader's answers live on the server only, never in `localStorage`.** Only a signed-out reader's are kept on the device, and they leave it the moment they are claimed at sign-in, so a second person signing in on the same device never inherits someone else's answers.
+7. **One left edge on `/questions/[id]` and `/questions`** (the critique's Must 2): the head, the rows and the answer block start at the wide page's content start, as the stories below do, capped at 680 — nothing is centred in a 680 column. From 720 the question page's top splits like the home card (§2.3).
+8. **The home band counts as shown once it has been in view for a second**, answered or not (the owner's call 1, taken at the critique's default: 「首頁一天最多出一題」).
+
+**Built in this round:** §1–§5, §8–§10. **Not built yet:** the card page line (§6) and the writer's line and publish link (§7) — the write block links to `/write?question=&option=`, which the writer opens as a plain new card for now, and the card-link routes (`PUT/DELETE/GET /api/playground/card-links/{cardId}`) are on the server, ready for them.
 
 ---
 
 ## 1. The "測試版" marker (every page that wears `AppHeader`)
 
-- **What**: `TagPill size="sm" outlined`, words 「測試版」 / `Playground`, fill `var(--button-tonal)`, words `var(--button-on-tonal)`, the outline at its default (the tag stroke). It is a `Link` to `/questions`.
-- **Where**: rendered by `AppHeader` into its overlay layer (`HEADER_OVERLAY_ID`'s sibling, a new absolutely placed element inside `.header`, with `pointer-events: auto` on the link only). It hangs on the bar's pen line:
-  - left edge at the header row's gutter (`--header-gutter`, so it lines up with the logo's left edge, the page margin on a phone)
-  - vertical centre on `HEADER_STROKE_Y` (68 + 14 × 0.35 = 72.9)
-  - pill: 10px words, padding 3 · 10 (the `sm` size), about 20 tall
-  - hit box: the link is padded to at least 24 × 44 (WCAG 2.5.8): `padding: 2px 0`, `min-width: 44px`, the pill centred in it
-- **z**: inside the fixed header (z 100), over page content. Its footprint over the first band is about 10 px under the line, and a band's padding is 32, so it never covers words at rest.
+- **What**: `TagPill size="sm" outlined`, words 「測試版」 / `Playground`, fill `var(--button-tonal)`, words `var(--button-on-tonal)`, the outline at its default (the tag stroke). It is a `Link` to `/questions` (`components/playground/PlaygroundMarker`).
+- **Where (from 721)**: in the header row, 12 after the wordmark (the row's gap 20 pulled back 8), its end margin `auto` taking the row's free room so the account keeps the row's end. Hit box 44 × 44 around the ~20-tall pill. Nothing hangs on the bar's line, nothing floats over the page.
+- **Where (≤ 720)**: a small badge (9px words, weight 700, the same tonal fill and ink, padding 1 · 5, fully round) on the wordmark's top end, `top: -9px; inset-inline-end: -10px`, inside the wordmark's own link, like the bell's count badge: no width, over nothing. It is seen, not read (`aria-hidden`); the menu's 「題目」 row (§1.1) is the way to the questions on a phone.
 - **Not there**: pages with their own bar (the writer's `HeaderBar`, a settings detail's phone bar, an open thread on a phone). Those all have another way back to `/questions` through the home band or the hamburger menu (§1.1).
 - **Flag off**: not rendered (the component returns `null` before any hook that would differ).
 - **a11y**: accessible name 「測試版：看全部題目」 / `Playground: see all questions`.
 
 ### 1.1 The phone menu
 
-`AppMobileNavModal` gets one more row after 共振場 for everyone, signed in or not: 「題目」 / `Questions` → `/questions`, with the `note` icon. It appears only with the flag on.
+`AppMobileNavModal` gets one more row after 共振場 for everyone, signed in or not: 「題目」 / `Questions` → `/questions`. It appears only with the flag on. No icon: the menu's rows carry none (the critique's Could about `note` vs `document` is moot).
 
 ---
 
@@ -62,7 +63,7 @@ Page margin: `--page-pad-x` (`clamp(20px, 4vw, 48px)`). Reading column: `--measu
 
 ### 2.1 When it shows
 
-Show the band when the flag is on, the reader has a question due today (journey §3 A, §7: an unanswered one in file order, or after all six the oldest one answered ≥ 30 days ago), and `resonance:playground:homeBandDay` isn't today's date.
+Show the band when the flag is on, the reader has a question due today (journey §3 A, §7: an unanswered one in file order, or after all six the oldest one answered ≥ 30 days ago), and `resonance:playground:homeBandDay` isn't today's date. `homeBandDay` is set to today once the band has been at least half in view for 1 s, and on any answer or skip in it (§0.3 item 8): someone who scrolls past it meets it again tomorrow, not on every open today.
 
 Which question is due comes from `GET /api/playground/questions` when signed in, and from `localStorage` when signed out.
 
@@ -75,7 +76,7 @@ When the band is shown, `CardLinkGrid` gets `seamTop={false}`, so the first card
 An aside on a feed of bands is a band (layout.md):
 
 - Full bleed: `margin: 0 calc(-1 * var(--page-pad-x))`. Its paper is `var(--bubble-theirs)` with `GrainOverlay` at `STORY_GRAIN.band` (0.045). It is the first band under the bar, so its paper runs up under the bar's wave the way `StoryCard`'s `isFirst` does, with no rule of its own on top.
-- Padding: `28px var(--page-pad-x) 20px`.
+- Padding and top: as the first `StoryCard` band (the critique's Should 2): `margin-top: -14px; padding: calc(32px + 14px) var(--page-pad-x) 20px`, so the eyebrow stands 32 under the wave where every first band's cover does. Measured at 390 × 844 (zh-TW, question 2): about 420 tall, half the screen.
 - Contents, top to bottom:
   1. **Eyebrow**: 「今天的一題」, or on a re-ask 「過了一陣子，還是這樣嗎？」. Body face, 12/1.4, weight 600, tracking 0.06em, `--color-text-muted`.
   2. 8 under it, **the question** as an `h2`: `--font-heading`, 20/1.4, weight 700, tracking 0.02em for CJK (none for Latin), `--color-text`.
@@ -91,17 +92,16 @@ An aside over a grid of cards is a borderless card (layout.md):
 - Width: the grid's full width (the home page's column, `--page-max-w-wide` less the padding), at the page's existing top (`--app-header-h` + 28), with `margin-bottom: var(--feed-gap)` (24) to the cards.
 - Shape: `HandDrawnBorder` **fill only** (no stroke), `R 22`, seed 7, the `StoryCard` desktop wobble parameters (`segmentsH [3,4]`, `segmentsV [2,3]`, `curve 0.55`, `cornerJitter 0.7`, `cornerOffset 4`, `mag min(w,h) × 0.025`). Fill `var(--bubble-theirs)`, with `ShapeGrain` at `STORY_GRAIN.paper` (0.2) and frequency 0.85. It measures before it draws (`useElementSize`, `null` until measured, `res-shape-fade-in`), and until then a CSS stand-in with `border-radius: 22px` and the same fill (skill rule 8/9).
 - Padding: 28 on tablet, 32 on desktop.
-- **Tablet (641–1023)**: one column, the same order and gaps as the phone (§2.2), the question at 22/1.4.
-- **Desktop (≥ 1024)**: two columns, `grid-template-columns: minmax(0, 5fr) minmax(0, 7fr)`, gap 48, top-aligned.
-  - Left: the eyebrow, the question (24/1.4), the re-ask line, and 「全部題目」 pinned to the column's foot (`margin-top: auto`, the left column a flex column).
-  - Right: the rows.
+- **641–719**: one column, the same order and gaps as the phone (§2.2), the question at 22/1.4.
+- **720–1023** (the critique's Should 3: a landscape phone keeps its first screen): two columns, `minmax(0, 5fr) minmax(0, 7fr)`, gap 40. Left: the eyebrow, the question, the re-ask line, and 「全部題目」 pinned to the column's foot. Right: the rows.
+- **≥ 1024** (the critique's Should 4): the card grid's own columns, `repeat(3, minmax(0, 1fr))`, gap 24 (`--feed-gap`): the question in column 1 (24/1.4), the rows over columns 2–3, so their edge falls near the second card's edge below.
 
 ### 2.4 The option rows (shared by the band and the question page in answer mode)
 
 They are built on the banded-row language of 「選一段」 (`TapPassages`): `BandWash` + `bandHost` + `useBandPress`, with a `BandRule` between rows. Keys are `opt:{questionId}:{optionId}`, the skip row's key is `opt:{questionId}:skip`, and `bandsBelow(keys, BAND_END_KEY)` gives each row's bottom curve.
 
 - **Element**: one `<button type="button">` per row inside a `<ul role="list">`, the whole list wrapped in `<div role="group" aria-labelledby={questionHeadingId}>`. No radio semantics: an arrow key must never answer.
-- **Row box**: `min-height: 52`, `padding-block: 12` (the words carry it), `text-align: start`, `width: 100%`.
+- **Row box**: `min-height: 48` (選一段's, the critique's Should 1), `padding-block: 12` (the words carry it), `text-align: start`, `width: 100%`.
   - Phone: edge to edge, the words on the page margin. The row's box is `margin-inline: calc(-1 * var(--page-pad-x))` and its padding-inline is `var(--page-pad-x)`.
   - Inside the wide card, and in the question page's column on tablet/desktop: the box reaches 20 past the content on each side (`margin-inline: -20px; padding-inline: 20px`), and its wash is cut with corners 16 (the wide band rule in design-system.md, Banded lists).
 - **Words**: body face, 16/1.5 on a phone and 17/1.5 wider, `--color-text`, wrapped in full, never cut.
@@ -111,11 +111,11 @@ They are built on the banded-row language of 「選一段」 (`TapPassages`): `B
   - At rest: nothing drawn.
   - Fine-pointer hover: 6 % (band host).
   - Press: 12 % from 80 ms (`useBandPress`).
-  - **Chosen**: holds `data-band-pressed` (12 %) and the words go to weight 600. There is no check glyph (round 35, the owner removed it from 選一段).
+  - **Chosen**: holds `data-band-pressed` (12 %) alone. The words keep their weight (the critique's Must 4: 600 is wider in DM Sans and would rewrap a row at the moment of the tap). There is no check glyph (round 35, the owner removed it from 選一段).
   - Focus-visible: `outline: 2px solid var(--color-terracotta); outline-offset: -4px; border-radius: 12px`.
 - **On a tap**:
   1. The row takes the chosen state at once and every row takes `aria-disabled` (one answer per open).
-  2. The answer is written right away, optimistically: locally always, and with `PUT /api/playground/answers/{qid}` when signed in.
+  2. The answer is written right away: with `PUT /api/playground/answers/{qid}` when signed in, on the device when signed out (§0.3 item 6).
   3. After **300 ms** (`PASSAGE_CHOSEN_MS`, 0 under reduced motion): in the band, navigate to `/questions/{qid}?from=home` (the page opens in results mode, §4.3); on the question page, switch to results mode in place.
   4. If the PUT fails: the toast 「沒記下來，再點一次」, the rows go back to answer mode, and the local answer is removed.
   5. `homeBandDay` is set to today on any answer or skip made in the band.
@@ -192,9 +192,9 @@ The question, options and prompts come from the static file, so the page renders
 
 | # | Block | Width |
 | --- | --- | --- |
-| 1 | Head (eyebrow + question) | 680 column, centred |
-| 2 | Option rows (answer mode) or result rows (results mode) | 680 column |
-| 3 | The answer block (§4.5), results mode only | 680 column |
+| 1 | Head (eyebrow + question) | content start; ≥ 720 the left column |
+| 2 | Option rows (answer mode) or result rows (results mode) | content start, ≤ 680; ≥ 720 the right column (≥ 1024 columns 2–3) |
+| 3 | The answer block (§4.5), results mode only | under the rows |
 | 4 | Your option's stories (§5.1); for a skipper, every option's preview (§5.3) | wide |
 | 5 | The other options (§5.2) | wide |
 | 6 | Signup mode only: the page foot with 「到首頁」 | 680 column |
@@ -230,9 +230,9 @@ The rows stay where they were and become **result rows**. The words don't move: 
 
 **Result row:**
 
-- Element: `<a href="#o-{optionId}">`. A tap scrolls smoothly (`'instant'` under reduced motion) to that option's section and expands it if it is collapsed (§5.2), then moves focus to the section's heading (`tabIndex={-1}`).
+- Element: a `<button>` (the critique's Should 8: not a hash link, which would move focus and the URL). A tap scrolls smoothly (`'instant'` under reduced motion) to that option's section and expands it if it is collapsed (§5.2), then moves focus to the section's heading (`tabIndex={-1}`).
 - Same box, bands and rules as §2.4. **Your own row** holds the chosen state (12 % ink, words 600); the others are at rest.
-- Line 1: the words, plus at the row's end the share: 14/1.5, weight 600, `tabular-nums`, right-aligned in a 48-wide slot (gap 12). It's `--color-text` on your row and `--color-text-muted` on the others. It is one of:
+- Line 1: the words, plus at the row's end the share: 14/1.5, weight 600, `tabular-nums`, right-aligned in a slot of `min-width: 3.5em` that grows (gap 12; the critique's Should 7). It's `--color-text` on your row and `--color-text-muted` on the others. It is one of:
   - 「42%」
   - 「少數」 (fewer than 3)
   - empty (under the threshold: §4.4.1)
@@ -244,7 +244,7 @@ The rows stay where they were and become **result rows**. The words don't move: 
   - A share under 2 % still draws a 6-long stub so the dot has something to sit on. 「少數」 draws the dot alone, no line.
   - Under the threshold there is no line 2 at all.
 - Line 3, **your row only, if there is an earlier answer**: 6 under line 2, 「上次你選了「{option}」· {when}」 or 「上次你先跳過 · {when}」, 13/1.5, muted.
-- The skip row in results mode keeps its words 「先跳過，只想看看」. Its share slot shows the skip count instead of a percent (「12 人」 / `12`), muted, and it has no line 2. Tapping it scrolls to the top of block 4. If you skipped, it is your row (chosen state).
+- The skip row in results mode keeps its words 「先跳過，只想看看」. Its share slot shows the skip count instead of a percent (「12 人」 / `12 skipped`), muted, and it has no line 2. Tapping it scrolls to the top of block 4. If you skipped, it is your row (chosen state).
 
 **Motion when switching to results** (no motion under `prefers-reduced-motion: reduce`):
 
@@ -254,7 +254,7 @@ The rows stay where they were and become **result rows**. The words don't move: 
 
 **Numbers:**
 
-- Shares are computed by the server with the largest-remainder method over all non-skip answers, so the shown ones never total over 100.
+- Shares are computed by the server with the largest-remainder method over all non-skip answers, so the shown ones never total over 100 — in steps of 5 % while fewer than 50 have answered (the critique's Should 5: at 10 answers one friend moves an exact share by 10 %).
 - An option under 3 is sent as `few: true` with no number.
 - Under the 10-answer threshold no shares are sent at all.
 
@@ -349,16 +349,16 @@ Card colours are chosen per grid by `cardPalettes`, as everywhere.
 
 | State | What shows |
 | --- | --- |
-| Layer 1 empty | Layer 1's label stays. Under it (12 below): 「還沒有人把故事放在這裡，你可以是第一個」 (14/1.6, muted), then 16 below it the write block (§5.4) in layer 1's place. The write block is then **not** repeated after layer 2 |
+| Layer 1 empty | Layer 1's label and line are left out (the critique's Must 3: read first, then write). Layer 2 shows as usual, and the write block stays last, with 「還沒有人把故事放在這裡，你可以是第一個」 (14/1.6, muted) 12 above its prompt |
 | Layer 2 empty (nothing above τ, or the card index isn't ready) | Layer 2 (label included) is left out. Nothing pads it |
-| Both empty, and every other option empty too | Block 4 shows its head, the layer 1 empty line and the write block. Then, 40 below, 「這一題還沒有故事」 (14/1.6, muted) and `OrganicButton variant="tonal" size="sm"` 「去首頁看看」 (`Link` `/home`), 12 apart. Block 5 is left out |
+| Both empty, and every other option empty too | Block 4 shows its head and the write block with its empty line. Then, 40 below, 「這一題還沒有故事」 (14/1.6, muted) and `OrganicButton variant="tonal" size="sm"` 「去首頁看看」 (`Link` `/home`), 12 apart. Block 5 is left out |
 
 ### 5.2 The other options (block 5)
 
 - **Head**: an `h2` 「其他選項」, `--font-heading` 22/1.35 (20 on a phone), weight 700, then 24 under it the first option.
 - **Each option**, in file order without yours, as a `<section id="o-{optionId}">`:
   - An `h3` with the option's words: body face 17/1.45, weight 600, `--color-text`, `tabIndex={-1}`. On the same line at its end, its share in the result row's style (14/600, muted). It is omitted under the threshold.
-  - 12 under it, **a preview of one grid row**: 2 cards on a phone, 2 on a tablet, 3 on a desktop (re-read on resize from `useFeedColumns`, phone = 2). Layer 1's cards first, then layer 2's, deduped, no layer labels.
+  - 12 under it, **a preview of one grid row**: 1 card on a phone (a band is ~460 tall; the critique's Should 6), 2 on a tablet, 3 on a desktop (`useFeedColumns`). Layer 1's cards first, then layer 2's, deduped, no layer labels.
   - 12 under it, `OrganicButton variant="tonal" size="sm"` 「看更多」. It **expands the section in place** into the two labelled layers exactly as §5.1 shows them (3 each, then their own 「看更多」 pages), with no write block. The section keeps its place; nothing scrolls. The expanded state is held per option for the visit, and a tap on that option's result row expands it too.
   - 40 between options.
 - **An option with no stories** keeps its `h3` and shows 「這個選項還沒有故事」 (14/1.6, muted), with no button.
@@ -611,6 +611,8 @@ The design ratchets apply as everywhere: no inline style for design values (only
 ---
 
 ## 13. Not built in this round
+
+- The card page line and its menu row (§6), and the writer's line and publish link (§7): the server routes for them exist (`/api/playground/card-links/{cardId}`); the web's three shared screens (card, writer, publish) are untouched this round.
 
 - Native apps (iOS, Android, Mac): nothing changes there, and `/api/v1` is untouched.
 - User-submitted questions, a daily new question, AI-written anything on screen, "why recommended" reasons, tags on the playground's cards.
