@@ -40,7 +40,7 @@ Page margin: `--page-pad-x` (`clamp(20px, 4vw, 48px)`). Reading column: `--measu
 7. **One left edge on `/questions/[id]` and `/questions`** (the critique's Must 2): the head, the rows and the answer block start at the wide page's content start, as the stories below do, capped at 680 — nothing is centred in a 680 column. From 720 the question page's top splits like the home card (§2.3).
 8. **The home band counts as shown once it has been in view for a second**, answered or not (the owner's call 1, taken at the critique's default: 「首頁一天最多出一題」).
 
-**Built in this round:** §1–§5, §8–§10. **Not built yet:** the card page line (§6) and the writer's line and publish link (§7) — the write block links to `/write?question=&option=`, which the writer opens as a plain new card for now, and the card-link routes (`PUT/DELETE/GET /api/playground/card-links/{cardId}`) are on the server, ready for them.
+**Built:** §1–§10. The card page line (§6) and the writer's line and publish link (§7) came second (2026-12-12), on the card-link routes (`PUT/DELETE/GET /api/playground/card-links/{cardId}`). What they settled where this spec was silent is written into §6 and §7 as "As built".
 
 ---
 
@@ -396,6 +396,12 @@ The line shows when the flag is on and the card has a `playgroundCardLinks` row 
 - **Words**: 「回答「{question}」」. A `Link` to `/questions/{qid}`, body face 13/1.5, weight 600, `--button-on-tonal`, the pen wave under a pointer. The question is in quotes; the option is **not** shown (the reader sees the option on the question page if the author agreed).
 - **The author's ⋯ menu** (`CardActionsMenu`) gains one plain row 「從這一題拿掉」 with the `minus` icon, shown when a link exists. It sends `DELETE /api/playground/card-links/{cardId}`, the line goes away, and the toast says 「已從這一題拿掉」. It isn't `danger` (it removes a link, not the card).
 
+**As built** (`lib/playground/cardLine` `useCardQuestionLink`, `playground/CardQuestionLine`):
+
+- One SWR read per card and viewer (`['playground:cardLine', cardId, uid]`), asked only with the flag on; it shows once the browser's read answers (the server's HTML never has it). Not over a card in its owner's trash.
+- The words are a `PenLink` (13/1.5, 600, `--button-on-tonal`, the pen wave under a pointer, a 44 hit box that doesn't move the layout), in a `<p>` with `margin: 0 0 12px` right before the `h1`.
+- `CardActionsMenu` takes `extraItems` (key, icon, words, what choosing does), laid before 刪除; the card page passes the one row only to the author while the line is there. The line goes at once; a refused DELETE puts it back and says `native.saveError`.
+
 ---
 
 ## 7. The writer (`/write?question=&option=`)
@@ -411,6 +417,13 @@ The line shows when the flag is on and the card has a `playgroundCardLinks` row 
   - `router.replace` drops both params
   - focus moves to the title
 - **The story placeholder**: the option's prompt (引子), styled by `globals.css` as every placeholder is. The title placeholder doesn't change. Nothing is written into the title or the story.
+
+**As built** (`lib/playground/writeFrom` `useWriteFrom`, `playground/QuestionLine`):
+
+- The write page reads `question` / `option` (`writeFromParams`: only a question and option the file has; `option` absent is a skipper; an unknown option drops both) and hands them to `CardEditor` through `WriteWorkspace` (`writeFrom`). With the flag off nothing is read and `QuestionLine` isn't mounted, so no playground string loads.
+- **Reloads**: the draft's first save swaps `/write?…` for `/write/{id}`, which no longer says the question, so from then on it is kept on this device under the draft's id (`localStorage` `resonance:playground:writeFrom` = `{ [cardId]: { questionId, optionId, off? } }`). Reopening that draft anywhere (a reload, the card box, the thought map's pane) shows the line and the prompt again. It is forgotten by the ✕ and once publishing (or 儲存 as a 私人卡) has settled the link. Another device opening the draft sees a plain writer.
+- The ✕ drops the params with `history.replaceState` (no navigation, so the editor isn't remounted) rather than `router.replace`.
+- The prompt can change after the story's editor is made (the ✕), so `MarkdownEditor` reads its placeholder through a ref and redraws it with an empty transaction; the editor is never rebuilt.
 
 ### 7.2 The publish step
 
@@ -429,6 +442,13 @@ The line shows when the flag is on and the card has a `playgroundCardLinks` row 
 **When it is anonymous or private**: the same line with no switch, its words 「匿名和私人的卡不會放在選項底下」. On publish the link is written (it is counted, never listed: journey §13).
 
 **`option` absent**: no line at all; the link is written with `optionId: null`.
+
+**As built** (`playground/PublishLink`, `PublishStep` `extra`):
+
+- The line is the last thing in the step's fieldset (after 卡片類型 and the resonance line, before the foot's rule), so a publish on its way disables the switch with the rest.
+- **連結的人** (named, but not public): no line, since neither line's words are true of it; the link is written (counted, never listed), as for anonymous and private.
+- The switch's state is kept with the draft on this device (`off`), so it survives a reload of the step.
+- The PUT is awaited after `publishCard` (and after the 私人卡's save) before the card page opens, so the page's own read finds the link; a failed write is a console warning only. Only a never-published card's step shows the line (an update of a live card has none).
 
 ---
 
@@ -581,8 +601,8 @@ Shared files touched by a few lines each, all behind the flag:
 
 - `AppHeader`, `AppMobileNavModal`
 - `home/page.tsx` (the band and `seamTop`)
-- `CardEditor`, `PublishStep`
-- `CardDetailClient`, `CardActionsMenu`
+- `CardEditor`, `PublishStep` (an `extra` slot), `MarkdownEditor` (a placeholder that may change), `WriteWorkspace` and `write/page.tsx` (the params passed through)
+- `CardDetailClient`, `CardActionsMenu` (an `extraItems` list)
 - `src/i18n/request.ts`
 
 No other shared component changes: `StoryCard` and `CardLinkGrid` are unchanged, and tags are cleared in the playground's adapter.
@@ -610,8 +630,6 @@ The design ratchets apply as everywhere: no inline style for design values (only
 ---
 
 ## 13. Not built in this round
-
-- The card page line and its menu row (§6), and the writer's line and publish link (§7): the server routes for them exist (`/api/playground/card-links/{cardId}`); the web's three shared screens (card, writer, publish) are untouched this round.
 
 - Native apps (iOS, Android, Mac): nothing changes there, and `/api/v1` is untouched.
 - User-submitted questions, a daily new question, AI-written anything on screen, "why recommended" reasons, tags on the playground's cards.

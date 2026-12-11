@@ -1350,3 +1350,96 @@ describe('the sentences readers picked', () => {
     expect(document.querySelector('[data-passages]')).toBeNull();
   });
 });
+
+// The playground's line (docs/playground/ui-spec.md §6): 「回答「…」」 over the title of a card written from a
+// question, for whoever the server lets see it, and its author's ⋯ row 「從這一題拿掉」. Where the playground is off
+// nothing is asked and nothing shows.
+describe("the playground's question line", () => {
+  const LINK = '/api/playground/card-links/pub1';
+  const QUESTION_LINE = 'In answer to “Do you have a dream right now?”';
+  const linkCalls = () => vi.mocked(callApi).mock.calls.filter(([path]) => path === LINK);
+  const asAuthor = () => {
+    signIn();
+    mockUseAuth.mockReturnValue({ user: { id: 'a1' }, loading: false });
+    vi.mocked(getCardById).mockResolvedValue(card('pub1', { story: STORY }));
+  };
+  const answers = (line: { questionId: string | null; optionId?: string | null }) =>
+    vi.mocked(callApi).mockImplementation((async (path: string, init?: { method?: string }) => {
+      if (path === LINK) return init?.method === 'DELETE' ? null : line;
+      return detail({ isOwner: true });
+    }) as never);
+
+  async function renderWithPlayground() {
+    const { ToastProvider } = await import('@/components/providers/ToastProvider');
+    const playground = (await import('@/lib/playground/messages/en.json')).default;
+    return renderWithIntl(
+      <Providers>
+        <ToastProvider>
+          <CardDetailClient slug="a-quiet-morning" seed={seed()} />
+        </ToastProvider>
+      </Providers>,
+      { messages: { ...enMessages, playground } },
+    );
+  }
+
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('is not there, and nothing is asked, where the playground is off', async () => {
+    asAuthor();
+    answers({ questionId: 'dream', optionId: 'working' });
+    renderPage({ seed: seed() });
+    expect(await screen.findByText(STORY)).toBeInTheDocument();
+    await act(async () => void (await new Promise((r) => setTimeout(r, 20))));
+    expect(linkCalls()).toHaveLength(0);
+    expect(screen.queryByText(/In answer to/)).toBeNull();
+    await userEvent.click(screen.getAllByRole('button', { name: 'Manage card' })[0]);
+    expect(screen.queryByRole('menuitem', { name: 'Remove from this question' })).toBeNull();
+  });
+
+  it('names the question over the title, a link to its page — and its author takes it away from the ⋯', async () => {
+    vi.stubEnv('NEXT_PUBLIC_PLAYGROUND', '1');
+    asAuthor();
+    answers({ questionId: 'dream', optionId: 'working' });
+    await renderWithPlayground();
+
+    const line = await screen.findByRole('link', { name: QUESTION_LINE });
+    expect(line).toHaveAttribute('href', '/questions/dream');
+    // Right above the title, and the option is never named on the card.
+    const title = screen.getByRole('heading', { level: 1 });
+    expect(line.closest('p')?.nextElementSibling).toBe(title);
+    expect(screen.queryByText(/working toward it/)).toBeNull();
+
+    await userEvent.click(screen.getAllByRole('button', { name: 'Manage card' })[0]);
+    const items = screen.getAllByRole('menuitem').map((i) => i.textContent);
+    // A plain row before 刪除.
+    expect(items.indexOf('Remove from this question')).toBe(items.indexOf('Delete') - 1);
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Remove from this question' }));
+
+    await waitFor(() => expect(callApi).toHaveBeenCalledWith(LINK, { method: 'DELETE' }));
+    await waitFor(() => expect(screen.queryByRole('link', { name: QUESTION_LINE })).toBeNull());
+    // The toast (its pill, and the live region saying it).
+    expect((await screen.findAllByText('Removed from this question')).length).toBeGreaterThan(0);
+  });
+
+  it('shows a reader the line the server lets them see, with no row of the author’s', async () => {
+    vi.stubEnv('NEXT_PUBLIC_PLAYGROUND', '1');
+    signIn();
+    mockUseAuth.mockReturnValue({ user: { id: 'me' }, loading: false });
+    vi.mocked(getCardById).mockResolvedValue(card('pub1', { story: STORY }));
+    vi.mocked(callApi).mockImplementation((async (path: string) => (path === LINK ? { questionId: 'dream' } : detail())) as never);
+    await renderWithPlayground();
+    expect(await screen.findByRole('link', { name: QUESTION_LINE })).toBeInTheDocument();
+    expect(screen.queryByText('Remove from this question')).toBeNull();
+  });
+
+  it('shows nothing when the server says there is no line for this viewer (a block, an anonymous card)', async () => {
+    vi.stubEnv('NEXT_PUBLIC_PLAYGROUND', '1');
+    asAuthor();
+    answers({ questionId: null });
+    await renderWithPlayground();
+    expect(await screen.findByText(STORY)).toBeInTheDocument();
+    await waitFor(() => expect(linkCalls().length).toBeGreaterThan(0));
+    await act(async () => void (await new Promise((r) => setTimeout(r, 20))));
+    expect(screen.queryByText(/In answer to/)).toBeNull();
+  });
+});

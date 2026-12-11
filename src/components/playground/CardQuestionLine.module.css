@@ -1,0 +1,4 @@
+/* The card page's line, 12 over the title (under a cover, the cover's own gap above it): ui-spec §6. */
+.line {
+  margin: 0 0 12px;
+}

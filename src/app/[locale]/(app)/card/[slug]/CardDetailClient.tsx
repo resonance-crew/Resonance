@@ -20,6 +20,8 @@ import { TranslateLine, useStoryTranslation } from '@/components/molecules/CardD
 import translateStyles from '@/components/molecules/CardDetail/TranslateLine.module.css';
 import { ShareMenu } from '@/components/molecules/ShareMenu/ShareMenu';
 import { CardActionsMenu } from '@/components/molecules/CardActionsMenu/CardActionsMenu';
+import { CardQuestionLine } from '@/components/playground/CardQuestionLine';
+import { useCardQuestionLink } from '@/lib/playground/cardLine';
 import { TrashedCardBanner } from '@/components/molecules/CardDetail/TrashedCardBanner';
 import { ReadingStage } from '@/components/sections/ReadingStage/ReadingStage';
 import { RestoredAloneNotice } from '@/components/molecules/TrashActionsMenu/RestoredAloneNotice';
@@ -168,6 +170,8 @@ export function CardDetailClient({ slug, seed }: CardDetailClientProps) {
     answered: !!data && !fromServer,
   });
   const isOwner = !!user && !!data?.card && user.id === data.card.authorId;
+  // The playground's 「回答「…」」 and its ⋯ row (ui-spec §6): nothing is asked where it is off.
+  const questionLink = useCardQuestionLink(data?.card?.id, user?.id ?? null, isOwner);
   // The owner's card in the trash: its banner heads the article, and nothing around the card shows.
   const trashed = isOwner && !!data?.card?.trashedAt;
   const [trashedHere, setTrashedHere] = useState(false);
@@ -384,6 +388,7 @@ export function CardDetailClient({ slug, seed }: CardDetailClientProps) {
           bare
           // A 私人卡's pen stands beside it: its ⋯ leads with 公開發表 instead of a second 編輯.
           editShown={privateCard && !trashed}
+          extraItems={questionLink.removeItem ? [questionLink.removeItem] : undefined}
           // Re-read this card so the visibility chip/state reflects the change.
           onChanged={() => void mutate(cardKey(slug, user!.id))}
           // Moved to the trash: the page stays, and shows its banner — at once (patchCard), then the card read again.
@@ -448,6 +453,8 @@ export function CardDetailClient({ slug, seed }: CardDetailClientProps) {
                 sizes={HERO_SIZES}
               />
             )}
+
+            {questionLink.questionId && !trashed && <CardQuestionLine questionId={questionLink.questionId} />}
 
             {/* The title has the column to itself; its language is the story's (never the page's around it). */}
             <h1

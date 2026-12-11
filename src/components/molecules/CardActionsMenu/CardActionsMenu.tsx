@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 import { useSWRConfig } from 'swr';
 import { ConfirmModal } from '@/components/molecules/ConfirmModal/ConfirmModal';
 import { OrganicMenu, type OrganicMenuItem } from '@/components/molecules/OrganicMenu/OrganicMenu';
+import type { IconName } from '@/components/atoms/Icon';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { useToast } from '@/components/providers/ToastProvider';
 import { useRouter } from '@/i18n/navigation';
@@ -77,6 +78,11 @@ export interface CardActionsMenuProps {
    * instead — the writer's publish step with 公開 chosen (round 12 §3) — so the page never says 編輯 twice.
    */
   editShown?: boolean;
+  /**
+   * Plain rows of the page's own, before 刪除: each its key (never one of the menu's), glyph and words, and what
+   * choosing it does (the playground's 從這一題拿掉, ui-spec §6).
+   */
+  extraItems?: { key: string; icon: IconName; label: string; onChoose: () => void }[];
   className?: string;
 }
 
@@ -119,6 +125,7 @@ export function CardActionsMenu({
   onRestored,
   bare = false,
   editShown = false,
+  extraItems = [],
   className,
 }: CardActionsMenuProps) {
   const t = useTranslations('me.actions');
@@ -156,6 +163,7 @@ export function CardActionsMenu({
     editShown && privateCard ? { key: 'publish', icon: 'globe', label: t('publishPublicly') } : { key: 'edit', icon: 'pen', label: t('edit') },
     ...(privateCard ? [] : [{ key: 'visibility', icon: 'lock' as const, label: t('makePrivate') }]),
     ...(original ? [{ key: 'unresonate', icon: 'wave' as const, label: t('unresonate') }] : []),
+    ...extraItems.map(({ key, icon, label }) => ({ key, icon, label })),
     { key: 'delete', icon: 'trash', label: t('delete'), danger: true },
   ];
 
@@ -240,8 +248,13 @@ export function CardActionsMenu({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [decided]);
 
-  async function choose(key: ActionKey) {
+  async function choose(key: ActionKey | string) {
     if (busy || deciding) return;
+    const extra = extraItems.find((x) => x.key === key);
+    if (extra) {
+      extra.onChoose();
+      return;
+    }
     if (key === 'edit') {
       router.push(`/write/${card.id}`);
       return;
@@ -305,7 +318,7 @@ export function CardActionsMenu({
     <>
       <OrganicMenu
         items={items}
-        onChoose={(key) => void choose(key as ActionKey)}
+        onChoose={(key) => void choose(key)}
         label={t('menuLabel')}
         seed={seed}
         hue={hue}
