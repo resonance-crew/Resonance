@@ -21,7 +21,9 @@
     "signupEyebrow": "One question first",
     "groupLabel": "Pick the one most like you, or skip",
     "skip": "Skip, just looking",
-    "goHome": "Go to the home feed"
+    "goHome": "Go to the home feed",
+    "next": "Next: {question}",
+    "nav": "Other questions"
   },
   "results": {
     "few": "A few",

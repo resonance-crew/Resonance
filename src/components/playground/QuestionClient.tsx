@@ -29,6 +29,7 @@ import type { MyAnswerBody } from '@/lib/playground/types';
 import { AnswerBlock } from './AnswerBlock';
 import { OptionRows, SKIP, type RowsMode } from './OptionRows';
 import { OtherOption, StoriesLoading, YourOption, hasStories, shareLabel } from './OptionStories';
+import { PenLink } from './PenLink';
 import styles from './QuestionPage.module.css';
 
 /**
@@ -178,6 +179,8 @@ export function QuestionClient({ questionId, from }: { questionId: string; from:
   const storiesOf = (id: string) => data?.options.find((o) => o.optionId === id);
   const sharesOf = (id: string) => (data?.state.kind === 'shares' ? data.state.shares[id] : undefined);
   const allEmpty = !!data && data.options.every((o) => !hasStories(o));
+  // The question after this one in the series, none after the last: the page's way on to the rest (besides the list).
+  const nextQuestion = QUESTIONS[positionOf(questionId)];
 
   return (
     <div className={styles.page}>
@@ -303,6 +306,17 @@ export function QuestionClient({ questionId, from }: { questionId: string; from:
             </>
           )}
         </div>
+      )}
+
+      {!fromSignup && (
+        <nav className={styles.questionNav} aria-label={t('q.nav')}>
+          <PenLink href="/questions">{t('home.all')}</PenLink>
+          {nextQuestion && (
+            <PenLink href={`/questions/${encodeURIComponent(nextQuestion.id)}?from=questions`} className={styles.nextLink}>
+              {t('q.next', { question: wordsIn(nextQuestion.text, locale) })}
+            </PenLink>
+          )}
+        </nav>
       )}
 
       {fromSignup && mode === 'results' && (

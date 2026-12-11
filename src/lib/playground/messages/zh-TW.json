@@ -21,7 +21,9 @@
     "signupEyebrow": "先問你一題",
     "groupLabel": "選一個最像你的，或跳過",
     "skip": "先跳過，只想看看",
-    "goHome": "到首頁"
+    "goHome": "到首頁",
+    "next": "下一題：{question}",
+    "nav": "其他題目"
   },
   "results": {
     "few": "少數",

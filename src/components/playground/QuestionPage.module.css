@@ -191,6 +191,34 @@
   color: var(--color-text-muted);
 }
 
+/* The way on to the other questions (the owner, 2026-12-12: 「好像沒辦法看其他題」): 全部題目 on the page's left
+   edge, 下一題 at the far end; on a phone the two stack, each a 44-tall hit box. */
+.questionNav {
+  margin-top: 56px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  column-gap: 24px;
+  row-gap: 4px;
+}
+
+.nextLink {
+  text-align: end;
+}
+
+@media (max-width: 640px) {
+  .questionNav {
+    flex-direction: column;
+    align-items: flex-start;
+    margin-top: 40px;
+  }
+
+  .nextLink {
+    text-align: start;
+  }
+}
+
 .pageFoot {
   margin-top: 56px;
   display: flex;

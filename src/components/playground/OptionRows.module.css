@@ -33,9 +33,10 @@
   position: relative;
 }
 
-/* Skip stands a little apart, the same row as every answer. */
-.skipItem {
-  margin-top: 8px;
+/* Skip stands a little apart, the same row as every answer. The room is inside its row, not a margin above the
+   rule: the rule then meets the last answer's band, and skip's own band fills the room, as every other row's does. */
+.skipItem .rowInner {
+  padding-top: 20px;
 }
 
 .rule {

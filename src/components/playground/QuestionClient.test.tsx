@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SWRConfig } from 'swr';
-import { renderWithIntl, screen, userEvent } from '@/../test/render';
+import { cleanup, renderWithIntl, screen, userEvent, within } from '@/../test/render';
 import { ToastProvider } from '@/components/providers/ToastProvider';
 import enMessages from '@/messages/en.json';
 import playgroundEn from '@/lib/playground/messages/en.json';
@@ -77,11 +77,11 @@ function results(mine: QuestionResultsBody['mine'] = null): QuestionResultsBody 
   };
 }
 
-function page(from: string | null = null) {
+function page(from: string | null = null, questionId = 'dream') {
   return renderWithIntl(
     <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
       <ToastProvider>
-        <QuestionClient questionId="dream" from={from} />
+        <QuestionClient questionId={questionId} from={from} />
       </ToastProvider>
     </SWRConfig>,
     { messages },
@@ -105,6 +105,25 @@ describe('a question page', () => {
     expect(screen.getByRole('button', { name: 'Skip, just looking' })).toBeTruthy();
     expect(screen.queryByText('Your choice')).toBeNull();
     expect(screen.queryByText('A named one')).toBeNull();
+  });
+
+  it('leads on to the other questions: the list, and the next question by its words; the last has no next', async () => {
+    page();
+    const nav = await screen.findByRole('navigation', { name: 'Other questions' });
+    const links = within(nav).getAllByRole('link');
+    expect(links.map((a) => a.getAttribute('href'))).toEqual(['/questions', '/questions/idol?from=questions']);
+    expect(links[1].textContent).toBe('Next: Who do you look up to, and why?');
+    cleanup();
+
+    page(null, 'major');
+    const last = await screen.findByRole('navigation', { name: 'Other questions' });
+    expect(within(last).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/questions']);
+  });
+
+  it('from sign-up the page keeps to its one question: no way on to the others', async () => {
+    page('signup');
+    await screen.findByRole('button', { name: 'Skip, just looking' });
+    expect(screen.queryByRole('navigation', { name: 'Other questions' })).toBeNull();
   });
 
   it('signed out: one tap keeps the answer on this device, writes nothing to the server, and opens the stories', async () => {
