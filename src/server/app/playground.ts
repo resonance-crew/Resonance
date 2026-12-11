@@ -198,12 +198,25 @@ async function viewerOf(ctx: ServerCtx, viewerId: string | null): Promise<Viewer
   return { id: viewerId, blocked: viewerId ? await ctx.data.users.blockedBy(viewerId) : new Set() };
 }
 
-/** Of these cards, the ones the viewer may be shown: not their own, not hidden by their blocks (blockHides), listed for strangers. */
+/**
+ * Of these cards, the ones the viewer may be shown: not their own, listed for strangers, and no named card across a
+ * block either way (journey §6: 「讀者和作者之間任何一方封鎖了對方，這張具名卡就不出現」) — the viewer's own blocks
+ * (blockHides) and the authors who blocked the viewer. An anonymous card stays whoever blocked whom: hiding it would
+ * tell its author.
+ */
 async function forViewer(ctx: ServerCtx, viewer: Viewer, cards: ListCard[]): Promise<ListCard[]> {
   const kept = cards.filter((c) => listable(c) && (viewer.id == null || c.authorId !== viewer.id) && !blockHides(c, viewer.blocked));
   if (!kept.length) return kept;
-  const hidden = await ctx.data.cards.unlistedForStrangers(kept.map((c) => c.id));
-  return kept.filter((c) => !hidden.has(c.id));
+  const namedAuthors = [...new Set(kept.filter((c) => c.anonymous !== true).map((c) => c.authorId))];
+  const [hidden, blockers] = await Promise.all([ctx.data.cards.unlistedForStrangers(kept.map((c) => c.id)), blockersOf(ctx, namedAuthors, viewer.id)]);
+  return kept.filter((c) => !hidden.has(c.id) && !(c.anonymous !== true && blockers.has(c.authorId)));
+}
+
+/** Who among these authors blocked the viewer (users/{author}/blocks/{viewer}, one read each). */
+async function blockersOf(ctx: ServerCtx, authors: string[], viewerId: string | null): Promise<Set<string>> {
+  if (!viewerId || !authors.length) return new Set();
+  const hits = await Promise.all(authors.map(async (a) => ((await ctx.data.users.hasBlocked(a, viewerId)) ? a : null)));
+  return new Set(hits.filter((a): a is string => a != null));
 }
 
 /** Cards as the lists draw them: bylines for named ones only, stories read where no summary is kept, no tags. */
@@ -231,13 +244,8 @@ async function sameCards(ctx: ServerCtx, store: PlaygroundStore, viewer: Viewer,
   ];
   const seen = new Set<string>();
   const named = all.filter((c) => c.anonymous !== true && !seen.has(c.id) && seen.add(c.id));
-  const shown = await forViewer(ctx, viewer, named);
-  // Someone who blocked the viewer is hidden from them too (a block either way).
-  const authors = [...new Set(shown.map((c) => c.authorId))];
-  const blockedViewer = viewer.id
-    ? new Set((await Promise.all(authors.map(async (a) => ((await ctx.data.users.hasBlocked(a, viewer.id!)) ? a : null)))).filter((a): a is string => !!a))
-    : new Set<string>();
-  return shown.filter((c) => !blockedViewer.has(c.authorId));
+  // A block either way hides them (forViewer).
+  return forViewer(ctx, viewer, named);
 }
 
 interface AnchorCard {
@@ -263,36 +271,66 @@ async function anchorCard(ctx: ServerCtx, questionId: string, optionId: string):
   return card ? { card, pool, stats } : null;
 }
 
-const nearMemo = new Map<string, { until: number; ids: Promise<string[]> }>();
+interface NearScored {
+  card: MatchCard;
+  /** cardScore against the option's anchor, less τ (so above 0). */
+  score: number;
+  author: string;
+  stats: PoolStats;
+}
 
 /**
  * An option's nearest public cards, viewer aside: every pool card scored against the anchor (lib/recommend/match
  * cardScore: MaxSim of the insight parts' CSLS + β × the situation's), those nearer than the pool's median pair (τ)
- * kept — never padded with what doesn't fit — then chosen by MMR, at most two by one author (an anonymous card its
- * own author). Kept by this instance a few minutes.
+ * kept — never padded with what doesn't fit — and listable.
  */
-function nearRanking(ctx: ServerCtx, questionId: string, optionId: string): Promise<string[]> {
-  const key = anchorKey(questionId, optionId);
+async function nearScored(ctx: ServerCtx, questionId: string, optionId: string): Promise<NearScored[]> {
+  const anchor = await anchorCard(ctx, questionId, optionId);
+  if (!anchor) return [];
+  const scored = matchCards(anchor.pool, anchor.stats)
+    .map((card) => ({ card, score: cardScore(anchor.card, card, anchor.stats) - anchor.stats.tau }))
+    .filter((s) => s.score > 0)
+    .sort((a, b) => b.score - a.score || (a.card.cardId < b.card.cardId ? -1 : 1))
+    .slice(0, NEAR_POOL);
+  const cards = new Map((await ctx.data.cards.listByIds(scored.map((s) => s.card.cardId))).map((c) => [c.id, c]));
+  return scored.flatMap(({ card, score }) => {
+    const c = cards.get(card.cardId);
+    return c && listable(c) ? [{ card, score, author: c.anonymous ? `anon:${c.id}` : `author:${c.authorId}`, stats: anchor.stats }] : [];
+  });
+}
+
+const nearMemo = new Map<string, { until: number; ids: Promise<Record<string, string[]>> }>();
+
+/**
+ * Each option's 「跟這個選項有關的故事」 for a whole question, viewer aside: a card near more than one option's anchor
+ * goes to the one it is nearest (ties: the option listed first), so no story stands under two options of one page
+ * (the UI review: one card scoring above τ for all four anchors was every option's only preview, while the meeting
+ * wants each option's own people and stories). Then each option's share is chosen by MMR, at most two by one author
+ * (an anonymous card its own author). Kept by this instance a few minutes.
+ */
+function nearRanking(ctx: ServerCtx, question: PlaygroundQuestion): Promise<Record<string, string[]>> {
   const now = ctx.clock.now();
-  const memo = nearMemo.get(key);
+  const memo = nearMemo.get(question.id);
   if (memo && memo.until > now) return memo.ids;
   const ids = (async () => {
-    const anchor = await anchorCard(ctx, questionId, optionId);
-    if (!anchor) return [];
-    const scored = matchCards(anchor.pool, anchor.stats)
-      .map((card) => ({ card, score: cardScore(anchor.card, card, anchor.stats) - anchor.stats.tau }))
-      .filter((s) => s.score > 0)
-      .sort((a, b) => b.score - a.score || (a.card.cardId < b.card.cardId ? -1 : 1))
-      .slice(0, NEAR_POOL);
-    const cards = new Map((await ctx.data.cards.listByIds(scored.map((s) => s.card.cardId))).map((c) => [c.id, c]));
-    const candidates: Candidate[] = scored.flatMap(({ card, score }) => {
-      const c = cards.get(card.cardId);
-      return c && listable(c) ? [{ card, score, author: c.anonymous ? `anon:${c.id}` : `author:${c.authorId}` }] : [];
+    const optionIds = question.options.map((o) => o.id);
+    const lists = await Promise.all(optionIds.map((id) => nearScored(ctx, question.id, id)));
+    const best = new Map<string, { option: number; score: number }>();
+    lists.forEach((list, i) =>
+      list.forEach(({ card, score }) => {
+        const was = best.get(card.cardId);
+        if (!was || score > was.score) best.set(card.cardId, { option: i, score });
+      }),
+    );
+    const out: Record<string, string[]> = {};
+    optionIds.forEach((id, i) => {
+      const own = lists[i].filter((s) => best.get(s.card.cardId)?.option === i);
+      out[id] = own.length ? mmr(own, NEAR_MAX, own[0].stats).map((c) => c.card.cardId) : [];
     });
-    return mmr(candidates, NEAR_MAX, anchor.stats).map((c) => c.card.cardId);
+    return out;
   })();
-  nearMemo.set(key, { until: now + NEAR_MEMO_MS, ids });
-  ids.catch(() => nearMemo.delete(key));
+  nearMemo.set(question.id, { until: now + NEAR_MEMO_MS, ids });
+  ids.catch(() => nearMemo.delete(question.id));
   return ids;
 }
 
@@ -301,17 +339,29 @@ export function forgetNearMemo(): void {
   nearMemo.clear();
 }
 
-/** 「跟這個選項有關的故事」 for the viewer, minus what 「跟你一樣的人」 already shows. */
-async function nearCards(ctx: ServerCtx, viewer: Viewer, questionId: string, optionId: string, exclude: ReadonlySet<string>): Promise<ListCard[]> {
-  const ids = (await nearRanking(ctx, questionId, optionId)).filter((id) => !exclude.has(id));
-  if (!ids.length) return [];
-  return forViewer(ctx, viewer, await ctx.data.cards.listByIds(ids));
-}
-
-async function layersOf(ctx: ServerCtx, store: PlaygroundStore, viewer: Viewer, questionId: string, optionId: string) {
-  const same = await sameCards(ctx, store, viewer, questionId, optionId);
-  const near = await nearCards(ctx, viewer, questionId, optionId, new Set(same.map((c) => c.id)));
-  return { same, near };
+/**
+ * Both layers of every option of a question, for the viewer, each card once on the page: 「跟你一樣的人」 first (the
+ * viewer's own option, then the others in order), then 「跟這個選項有關的故事」 less anything a 「跟你一樣的人」 shows.
+ */
+async function pageLayers(
+  ctx: ServerCtx,
+  store: PlaygroundStore,
+  viewer: Viewer,
+  question: PlaygroundQuestion,
+  mineFirst: string | null,
+): Promise<Record<string, { same: ListCard[]; near: ListCard[] }>> {
+  const optionIds = question.options.map((o) => o.id);
+  const order = mineFirst && optionIds.includes(mineFirst) ? [mineFirst, ...optionIds.filter((id) => id !== mineFirst)] : optionIds;
+  const [sames, near] = await Promise.all([Promise.all(order.map((id) => sameCards(ctx, store, viewer, question.id, id))), nearRanking(ctx, question)]);
+  const shown = new Set<string>();
+  const same = sames.map((list) => list.filter((c) => !shown.has(c.id) && shown.add(c.id)));
+  const nearIds = order.map((id) => (near[id] ?? []).filter((cid) => !shown.has(cid)));
+  const found = new Map((await forViewer(ctx, viewer, await ctx.data.cards.listByIds([...new Set(nearIds.flat())]))).map((c) => [c.id, c]));
+  const out: Record<string, { same: ListCard[]; near: ListCard[] }> = {};
+  order.forEach((id, i) => {
+    out[id] = { same: same[i], near: nearIds[i].flatMap((cid) => (found.has(cid) ? [found.get(cid)!] : [])) };
+  });
+  return out;
 }
 
 /**
@@ -332,7 +382,8 @@ export async function questionResultsIn(
     viewerId ? store.getAnswer(viewerId, q.id) : null,
     viewerOf(ctx, viewerId),
   ]);
-  const layers = await Promise.all(optionIds.map((id) => layersOf(ctx, store, viewer, q.id, id)));
+  const all = await pageLayers(ctx, store, viewer, q, mine?.optionId ?? null);
+  const layers = optionIds.map((id) => all[id]);
   const firsts = layers.map((l) => ({ same: l.same.slice(0, FIRST_STORIES), near: l.near.slice(0, FIRST_STORIES) }));
   const presented = await presentCards(ctx, firsts.flatMap((f) => [...f.same, ...f.near]));
   const byId = new Map(presented.map((c) => [c.id, c]));
@@ -356,8 +407,8 @@ export async function storyPageIn(
 ): Promise<StoryPageBody> {
   const q = questionOr404(questionId);
   if (optionOr400(q, optionId) === null) throw new ApiFailure('invalid_request', 'No such option.');
-  const viewer = await viewerOf(ctx, viewerId);
-  const { same, near } = await layersOf(ctx, store, viewer, q.id, optionId);
+  const [viewer, mine] = await Promise.all([viewerOf(ctx, viewerId), viewerId ? store.getAnswer(viewerId, q.id) : null]);
+  const { same, near } = (await pageLayers(ctx, store, viewer, q, mine?.optionId ?? null))[optionId];
   const list = layer === 'same' ? same : near;
   const start = Math.max(0, Math.floor(cursor));
   const page = list.slice(start, start + STORY_PAGE);
@@ -430,6 +481,9 @@ export async function cardLineIn(ctx: ServerCtx, store: PlaygroundStore, viewerI
   if (viewerId && card.authorId === viewerId) return { questionId: link.questionId, optionId: link.optionId };
   const named = card.anonymous !== true && card.visibility === 'public' && card.publishedAt != null && !inTrash(card);
   if (!named) return { questionId: null };
-  if (viewerId && (await ctx.data.users.blockedBy(viewerId)).has(card.authorId)) return { questionId: null };
+  // A block either way (journey §6): the line is for named cards, so it isn't answered across one.
+  if (viewerId && ((await ctx.data.users.hasBlocked(viewerId, card.authorId)) || (await ctx.data.users.hasBlocked(card.authorId, viewerId)))) {
+    return { questionId: null };
+  }
   return { questionId: link.questionId };
 }

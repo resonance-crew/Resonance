@@ -9,7 +9,11 @@
  * - while fewer than ROUND_COARSE_UNDER answered, shares go in steps of COARSE_STEP % (the critique's Should 5: at
  *   n = 10 an exact share moves 10 % with one person, so watching the page while a friend answers would tell what
  *   they chose);
- * - the total is never sent beside the shares (a "few" option's count would be the total less the others).
+ * - the total is never sent beside the shares (a "few" option's count would be the total less the others);
+ * - nor may the shares themselves give a "few" option away: shown over everyone, they add up to 100 and the one
+ *   「少數」 row is whatever the others leave (the flow test: 8 / 2 / 0 / 0 showed 80 % · 少數 · 0 % · 0 %, so 少數 was
+ *   20 %, two people). So the shares are of the people who chose an option that isn't "few": the numbered rows add
+ *   up to 100 among themselves and 「少數」 stands beside them with nothing left over to work out.
  * Shares are split by the largest remainder over the step, so the shown ones never add up to more than 100.
  */
 
@@ -62,10 +66,15 @@ export function shareState(counts: QuestionCounts, optionIds: readonly string[])
   const answered = values.reduce((s, n) => s + n, 0);
   if (answered === 0) return { kind: 'none' };
   if (answered < SHARES_MIN_ANSWERS) return { kind: 'counting', answered };
-  const pcts = largestRemainder(values, answered < ROUND_COARSE_UNDER ? COARSE_STEP : 1);
+  const few = values.map((n) => n > 0 && n < FEW_UNDER);
+  // Shares among the options that aren't "few" (see above): a "few" option counts for nothing in them.
+  const pcts = largestRemainder(
+    values.map((n, i) => (few[i] ? 0 : n)),
+    answered < ROUND_COARSE_UNDER ? COARSE_STEP : 1,
+  );
   const shares: Record<string, OptionShare> = {};
   optionIds.forEach((id, i) => {
-    shares[id] = values[i] > 0 && values[i] < FEW_UNDER ? { few: true } : { pct: pcts[i] };
+    shares[id] = few[i] ? { few: true } : { pct: pcts[i] };
   });
   return { kind: 'shares', shares };
 }

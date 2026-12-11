@@ -60,11 +60,12 @@ interface World {
  * Bob writes near 「一直有，正在往那裡努力」 under his name and once anonymously; Carol near 「最近開始懷疑原本的夢想」;
  * Erin's cards stand near the other questions' options (the pool's spread). Dave blocked Bob.
  */
-function world(): World {
+function world(extra: VectorRecord[] = []): World {
   const vectors: VectorRecord[] = [
     ...partsLike('bobNear', 'bob', 'dream', 'working'),
     ...partsLike('bobAnon', 'bob', 'dream', 'working'),
     ...partsLike('carolDoubt', 'carol', 'dream', 'doubting'),
+    ...extra,
   ];
   const others = [
     ['idol', 'close'],
@@ -190,8 +191,9 @@ describe('the counts', () => {
     expect(s['not-started']).toEqual({ pct: 0 });
     const pcts = Object.values(s).flatMap((x) => ('pct' in x ? [x.pct] : []));
     for (const p of pcts) expect(p % 5).toBe(0);
-    expect(s.working).toEqual({ pct: 60 });
-    expect(s.searching).toEqual({ pct: 25 });
+    // Shares of the 10 who chose an option that isn't 「少數」 (lib/playground/shares): nothing left over to give it away.
+    expect(s.working).toEqual({ pct: 70 });
+    expect(s.searching).toEqual({ pct: 30 });
     expect(body.skipped).toBe(4);
     expect(body.state).not.toHaveProperty('answered');
   });
@@ -289,6 +291,30 @@ describe('the stories', () => {
     forgetNearMemo();
     const working = optionOfBody(await questionResultsIn(ctx, store, null, 'dream'), 'working');
     expect(ids(working.near.cards)).toEqual([]);
+  });
+
+  it('puts a story under one option of a page only: the one it stands nearest', async () => {
+    // A card between two anchors (the UI review: one card above τ for every option was every option's only preview).
+    const blend = (q: string, a: string, b: string, wa: number) => {
+      const ea = ANCHORS.entries[anchorKey(q, a)];
+      const eb = ANCHORS.entries[anchorKey(q, b)];
+      const mix = (x: string, y: string) => decodeVector(x).map((v, i) => wa * v + (1 - wa) * decodeVector(y)[i]);
+      return { insight: mix(ea.insight, eb.insight), situation: mix(ea.situation, eb.situation) };
+    };
+    const v = blend('dream', 'working', 'doubting', 0.4);
+    const base = { cardId: 'between', authorId: 'erinX', visibility: 'public' as const, part: 0, embedModel: ANCHORS.model, insightScore: 0.5, coreInsight: '', situation: '', lifeDomain: '', span: '' };
+    const { ctx, store } = world([
+      { ...base, channel: 'insight', vector: v.insight },
+      { ...base, channel: 'situation', vector: v.situation },
+    ]);
+    ctx.state.seed('cards', { between: card('erinX') });
+    const body = await questionResultsIn(ctx, store, null, 'dream');
+    const all = body.options.flatMap((o) => [...ids(o.same.cards), ...ids(o.near.cards)]);
+    expect(new Set(all).size).toBe(all.length);
+    expect(ids(optionOfBody(body, 'doubting').near.cards)).toContain('between');
+    expect(ids(optionOfBody(body, 'working').near.cards)).not.toContain('between');
+    // A further page of an option keeps to its own share too.
+    expect(ids((await storyPageIn(ctx, store, null, 'dream', 'working', 'near', 0)).cards)).not.toContain('between');
   });
 
   it('pages a layer past its first cards', async () => {

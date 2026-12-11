@@ -18,7 +18,14 @@ describe('shareState', () => {
 
   it('from 10 to 49: steps of 5 %, 「少數」 for 1–2 people, an empty option 0', () => {
     const s = shareState(counts(7, 1, 3, 0), OPTIONS);
-    expect(s).toEqual({ kind: 'shares', shares: { a: { pct: 65 }, b: { few: true }, c: { pct: 25 }, d: { pct: 0 } } });
+    // The shares are of the 10 who chose an option that isn't 「少數」, so nothing is left over to give b away.
+    expect(s).toEqual({ kind: 'shares', shares: { a: { pct: 70 }, b: { few: true }, c: { pct: 30 }, d: { pct: 0 } } });
+  });
+
+  it('every option 「少數」 or empty: no share to show beside them', () => {
+    const five = ['a', 'b', 'c', 'd', 'e'];
+    const s = shareState({ byOption: { a: 2, b: 2, c: 2, d: 2, e: 2 }, skipped: 0 }, five);
+    expect(s).toEqual({ kind: 'shares', shares: { a: { few: true }, b: { few: true }, c: { few: true }, d: { few: true }, e: { few: true } } });
   });
 
   it('from 50: whole percents', () => {
