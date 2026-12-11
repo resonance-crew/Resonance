@@ -9,6 +9,7 @@ import { HandDrawnAvatar } from '@/components/atoms/HandDrawnAvatar/HandDrawnAva
 import { ResonanceIcon } from '@/components/atoms/ResonanceIcon/ResonanceIcon';
 import { wavyLine } from '@/lib/design/wavyPath';
 import { INK_LIGHT } from '@/lib/design/strokes';
+import { playgroundOn } from '@/lib/playground/flag';
 
 export interface AppMobileNavModalProps {
   open: boolean;
@@ -25,8 +26,8 @@ export interface AppMobileNavModalProps {
 }
 
 const ITEMS: {
-  key: 'home' | 'me' | 'write' | 'messages' | 'settings';
-  href: '/home' | '/me' | '/write' | '/messages' | '/settings';
+  key: 'home' | 'me' | 'write' | 'messages' | 'settings' | 'questions';
+  href: '/home' | '/me' | '/write' | '/messages' | '/settings' | '/questions';
 }[] = [
   { key: 'home', href: '/home' },
   { key: 'me', href: '/me' },
@@ -35,12 +36,18 @@ const ITEMS: {
   { key: 'settings', href: '/settings' },
 ];
 
-/** The rows a signed-out viewer can actually visit — just the 共振場. */
-const PUBLIC_KEYS: ReadonlySet<(typeof ITEMS)[number]['key']> = new Set(['home']);
+/** The rows a signed-out viewer can actually visit — the 共振場, and the playground's questions where it runs. */
+const PUBLIC_KEYS: ReadonlySet<(typeof ITEMS)[number]['key']> = new Set(['home', 'questions']);
+
+/** The playground's 「題目」 row, after 共振場 for everyone (NEXT_PUBLIC_PLAYGROUND only, ui-spec §1.1). */
+const QUESTIONS_ROW = { key: 'questions', href: '/questions' } as const;
 
 export function AppMobileNavModal({ open, onClose, user, activeKey }: AppMobileNavModalProps) {
   const t = useTranslations('app.nav');
-  const items = user ? ITEMS : ITEMS.filter(({ key }) => PUBLIC_KEYS.has(key));
+  const tAll = useTranslations();
+  const rows = playgroundOn() ? [ITEMS[0], QUESTIONS_ROW, ...ITEMS.slice(1)] : ITEMS;
+  const items = user ? rows : rows.filter(({ key }) => PUBLIC_KEYS.has(key));
+  const label = (key: (typeof ITEMS)[number]['key']) => (key === 'questions' ? tAll('playground.menuRow') : t(key));
   const dividerD = useMemo(() => wavyLine(260, 53, 1.3, 7), []);
   return (
     <Modal open={open} onClose={onClose} maxWidth={360} seed={53} padding="22px 24px 24px">
@@ -67,7 +74,7 @@ export function AppMobileNavModal({ open, onClose, user, activeKey }: AppMobileN
                 background: activeKey === key ? 'color-mix(in oklch, var(--color-terracotta-light) 45%, transparent)' : 'transparent',
               }}
             >
-              {t(key)}
+              {label(key)}
             </Link>
           </li>
         ))}

@@ -10,6 +10,7 @@ import { useMyProfile } from '@/lib/data/hooks';
 import { useRouter, usePathname } from '@/i18n/navigation';
 import { nextQuery } from '@/lib/auth/nextPath';
 import { needsProfile, signupProfileQuery } from '@/lib/auth/afterSignIn';
+import { playgroundOn } from '@/lib/playground/flag';
 import { LEGACY_AVATAR_COLOR } from '@/lib/design/avatarColors';
 
 const PLACEHOLDER_USER = {
@@ -21,7 +22,9 @@ const PLACEHOLDER_USER = {
 // Routes a logged-out visitor may view (public cards & profiles). Everything
 // else under (app) — writing, the card box, settings — still requires sign-in.
 // Paths are locale-stripped (next-intl usePathname), e.g. "/home", "/card/abc".
-const PUBLIC_PREFIXES = ['/home', '/card', '/u'];
+// The playground's questions (NEXT_PUBLIC_PLAYGROUND only) are read and answered signed out too: the answers stay on
+// the device until sign-in (docs/playground/journey.md §5).
+const PUBLIC_PREFIXES = ['/home', '/card', '/u', ...(playgroundOn() ? ['/questions'] : [])];
 
 function isPublicPath(pathname: string): boolean {
   return PUBLIC_PREFIXES.some(

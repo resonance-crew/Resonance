@@ -1,0 +1,171 @@
+/* A question's option rows (ui-spec §2.4, §4.4): 選一段's banded rows (TapPassages.module.css). On a phone each row
+   runs edge to edge with its words on the page's margin; wider, the band reaches 20 past the words and is cut with
+   corners 16 (design-system.md, Banded lists). A host may set --row-pad itself (the home band's card). */
+.group {
+  --row-pad: 20px;
+  position: relative;
+}
+
+@media (max-width: 640px) {
+  .group {
+    --row-pad: var(--page-pad-x);
+  }
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.list {
+  list-style: none;
+  margin: 0 calc(-1 * var(--row-pad));
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.item {
+  position: relative;
+}
+
+/* Skip stands a little apart, the same row as every answer. */
+.skipItem {
+  margin-top: 8px;
+}
+
+.rule {
+  clip-path: inset(0 var(--row-pad) 0 var(--row-pad));
+}
+
+.row {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  margin: 0;
+  padding: 0 var(--row-pad);
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.row[aria-disabled='true'] {
+  cursor: default;
+}
+
+.row:focus-visible {
+  outline: 2px solid var(--color-terracotta);
+  outline-offset: -4px;
+  border-radius: 12px;
+}
+
+@media (min-width: 641px) {
+  .band {
+    clip-path: inset(-4px 0 round 16px);
+  }
+}
+
+.rowInner {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 12px;
+  align-items: baseline;
+  padding-block: 12px;
+}
+
+.words {
+  grid-column: 1;
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 641px) {
+  .words {
+    font-size: 17px;
+  }
+}
+
+/* The share's slot grows with the text size (the critique's Should 7): 「100%」 never spills out of it. */
+.share {
+  grid-column: 2;
+  min-width: 3.5em;
+  text-align: end;
+  font-family: var(--font-body);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.5;
+  font-variant-numeric: lining-nums tabular-nums;
+  color: var(--color-text-muted);
+  animation: fadeIn 200ms ease-out both;
+  animation-delay: 220ms;
+}
+
+.share[data-mine] {
+  color: var(--color-text);
+}
+
+.share:empty {
+  min-width: 0;
+}
+
+/* Line 2 (the mark) and line 3 (the earlier answer) open under the words: their room grows, then the mark draws. */
+.extra {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-rows: 1fr;
+  animation: open 220ms ease-out;
+}
+
+.extraInner {
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 6px;
+}
+
+.previous {
+  font-family: var(--font-body);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+@keyframes open {
+  from {
+    grid-template-rows: 0fr;
+  }
+  to {
+    grid-template-rows: 1fr;
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .extra,
+  .share {
+    animation: none;
+  }
+}

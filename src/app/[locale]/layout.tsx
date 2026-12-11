@@ -11,6 +11,7 @@ import { siteUrl } from '@/lib/site';
 import type { Locale } from '@/lib/db/types';
 import { fontVariables } from '@/styles/fonts';
 import { APPEARANCE_SCRIPT, THEME_COLOR_METAS } from '@/lib/design/appearance';
+import { playgroundOn } from '@/lib/playground/flag';
 import '@/styles/globals.css';
 
 export function generateStaticParams() {
@@ -39,6 +40,9 @@ export async function generateMetadata({
     title,
     description,
     applicationName: 'Resonance',
+    // The playground's deployment is for the team and friends: no search engine lists any of its pages (with the
+    // X-Robots-Tag next.config.ts sends on every response, and robots.ts's disallow off production).
+    ...(playgroundOn() ? { robots: { index: false, follow: false, nocache: true, googleBot: { index: false, follow: false } } } : {}),
     // The site isn't offered as an installable app — the iOS and Android apps are (GetTheApp, the Smart App
     // Banner): no Apple standalone mode, and the web manifest every page links (src/app/manifest.ts, the root
     // segment's) is `display: browser`, naming the Android app for Chrome's own install prompt instead.

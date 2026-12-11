@@ -1,0 +1,144 @@
+/* /questions (ui-spec §3): the bell's banded rows (BandWash), at the page's content start, capped at 680. */
+.page {
+  max-width: var(--page-max-w-wide);
+  margin: 0 auto;
+  padding: calc(var(--app-header-h) + var(--page-pad-top)) var(--page-pad-x) var(--page-pad-bottom);
+}
+
+.column {
+  max-width: 680px;
+  --row-pad: 20px;
+}
+
+@media (max-width: 640px) {
+  .column {
+    --row-pad: var(--page-pad-x);
+  }
+}
+
+.friends {
+  display: block;
+  margin-top: 8px;
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--color-text-muted);
+}
+
+.list {
+  list-style: none;
+  margin: 0 calc(-1 * var(--row-pad));
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.item {
+  position: relative;
+}
+
+.row {
+  position: relative;
+  display: block;
+  min-height: 64px;
+  padding: 0 var(--row-pad);
+  color: inherit;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.row:focus-visible {
+  outline: 2px solid var(--color-terracotta);
+  outline-offset: -4px;
+  border-radius: 12px;
+}
+
+@media (min-width: 641px) {
+  .band {
+    clip-path: inset(-4px 0 round 16px);
+  }
+}
+
+.rowInner {
+  position: relative;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) 16px;
+  gap: 12px;
+  align-items: center;
+  min-height: 64px;
+  padding-block: 12px;
+}
+
+.n {
+  font-family: var(--font-heading);
+  font-size: 15px;
+  line-height: 1;
+  color: var(--color-text-muted);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.qText {
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.45;
+  font-weight: 600;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 641px) {
+  .qText {
+    font-size: 17px;
+  }
+}
+
+.status {
+  font-family: var(--font-body);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+.arrow {
+  display: flex;
+  color: var(--color-text-muted);
+  opacity: 0.6;
+}
+
+.allDone {
+  margin: 16px 0 0;
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--color-text-muted);
+}
+
+.forYou {
+  margin-top: 56px;
+}
+
+.forYouHeading {
+  margin: 0 0 16px;
+  font-family: var(--font-heading);
+  font-size: 24px;
+  line-height: 1.3;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+@media (max-width: 640px) {
+  .forYou {
+    margin-top: 40px;
+  }
+
+  .forYouHeading {
+    font-size: 20px;
+  }
+}

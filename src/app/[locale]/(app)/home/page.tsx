@@ -15,6 +15,8 @@ import { INK } from '@/lib/design/strokes';
 import { storyLinkWaveVars } from '@/lib/design/storyLinkWave';
 import { useLinkWaveInk } from '@/lib/design/useAppearance';
 import { useFeed, useRecommendedFeed } from '@/lib/data/hooks';
+import { QuestionBand } from '@/components/playground/QuestionBand';
+import { playgroundOn } from '@/lib/playground/flag';
 import type { Card } from '@/lib/db/types';
 import styles from './page.module.css';
 
@@ -177,6 +179,9 @@ export default function HomeFeedPage() {
 
   // Nothing to show yet: the skeleton, until either stream has cards — or
   // both have answered with none (the empty state).
+  // The playground's question of the day (NEXT_PUBLIC_PLAYGROUND only): when it stands over the feed, the first
+  // card band draws its own top rule under it instead of beginning on the bar's line.
+  const [bandShown, setBandShown] = useState(false);
   const loading = nextLead === null && (isLoading || recLoading);
   const isEmpty = nextLead === null && !loading;
 
@@ -187,9 +192,10 @@ export default function HomeFeedPage() {
       <h1 className={styles.srOnly}>{tNav('home')}</h1>
       {/* The paper puppets, now and then — only when the reader turned them on in settings. */}
       <ReadingStage />
+      {playgroundOn() && <QuestionBand feedShown={feedCards.length > 0} onShown={setBandShown} />}
 
       {loading ? (
-        <FeedSkeleton count={6} seamTop />
+        <FeedSkeleton count={6} seamTop={!bandShown} />
       ) : isEmpty ? (
         <EmptyState
           icon="pen"
@@ -207,7 +213,7 @@ export default function HomeFeedPage() {
         <>
           {/* The recommender's reasons are deliberately not shown — an
               unexplained pick keeps the surprise of opening the card. */}
-          {feedCards.length > 0 && <CardLinkGrid cards={feedCards} authors={feedAuthors} seamTop enterFrom={enterFrom} eagerCovers={HOME_EAGER_COVERS} />}
+          {feedCards.length > 0 && <CardLinkGrid cards={feedCards} authors={feedAuthors} seamTop={!bandShown} enterFrom={enterFrom} eagerCovers={HOME_EAGER_COVERS} />}
 
           <footer ref={foot} className={styles.foot} data-mascot="feed-foot">
             {moreToShow ? (

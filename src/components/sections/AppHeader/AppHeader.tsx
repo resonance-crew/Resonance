@@ -16,6 +16,7 @@ import { AppMobileNavModal } from './AppMobileNavModal';
 import { Subnavbar } from './Subnavbar';
 import { HeaderBar } from './HeaderBar';
 import { HeaderChrome, HEADER_BODY_H, HEADER_OVERLAY_ID, HEADER_TOTAL_H } from './HeaderChrome';
+import { PlaygroundBadge, PlaygroundMarker } from '@/components/playground/PlaygroundMarker';
 import styles from './AppHeader.module.css';
 
 export interface AppHeaderProps {
@@ -116,6 +117,8 @@ export function AppHeader({ user, signedIn = true, authReady = true, activeKey }
         <Link href="/home" className={styles.logo} data-long-title={longTitle || undefined}>
           <ResonanceIcon size={38} />
           <span className={styles.brand}>
+            {/* The playground's badge on a phone (NEXT_PUBLIC_PLAYGROUND only): nothing elsewhere. */}
+            <PlaygroundBadge />
             {onMessages ? (
               tNav('messages')
             ) : onNotifications ? (
@@ -130,6 +133,9 @@ export function AppHeader({ user, signedIn = true, authReady = true, activeKey }
             )}
           </span>
         </Link>
+        {/* The playground's 「測試版」 from 721 (NEXT_PUBLIC_PLAYGROUND only): nothing elsewhere. Its own end margin
+            takes the row's free room, so it stands beside the wordmark and the account keeps the row's end. */}
+        <PlaygroundMarker />
 
         {/* Hold the slot until auth resolves so the avatar/登入 toggle never
             flashes the wrong state on first paint. */}

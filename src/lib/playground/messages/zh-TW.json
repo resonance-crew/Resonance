@@ -1,0 +1,89 @@
+{
+  "marker": "測試版",
+  "markerLabel": "測試版：看全部題目",
+  "menuRow": "題目",
+  "list": {
+    "title": "題目",
+    "subtitle": "先回答一題，再看看跟你一樣、跟你不一樣的人怎麼寫",
+    "friends": "這裡是給朋友試的新功能，題目還在改",
+    "answered": "你上次選了「{option}」· {when}",
+    "skipped": "你先跳過了 · {when}",
+    "allDone": "{total} 題都答過了，過一陣子再回來看看想法有沒有變",
+    "forYou": "給你的故事"
+  },
+  "home": {
+    "eyebrow": "今天的一題",
+    "again": "過了一陣子，還是這樣嗎？",
+    "all": "全部題目"
+  },
+  "q": {
+    "position": "第 {n} 題，共 {total} 題",
+    "signupEyebrow": "先問你一題",
+    "groupLabel": "選一個最像你的，或跳過",
+    "skip": "先跳過，只想看看",
+    "goHome": "到首頁"
+  },
+  "results": {
+    "few": "少數",
+    "skipCount": "{n} 人",
+    "first": "你是第一個回答的人",
+    "threshold": "目前 {n} 人回答，滿 {min} 人後會顯示比例",
+    "skippedMore": "另外有 {n} 人先跳過",
+    "skippedOnly": "有 {n} 人先跳過",
+    "youSkipped": "你先跳過了，每個選項的故事都在下面",
+    "deviceOnly": "你的回答只留在這台裝置，<signIn>登入</signIn>後才會算進來",
+    "previous": "上次你選了「{option}」· {when}",
+    "previousSkipped": "上次你先跳過 · {when}",
+    "rowLabel": "{option}，{share}",
+    "rowLabelMine": "{option}，{share}，你的回答",
+    "rowLabelMineBare": "{option}，你的回答",
+    "share": "把我的故事也放在這裡",
+    "shareHint": "你公開具名的卡會出現在「{option}」底下，看到的人會知道你選了它",
+    "change": "換一個答案",
+    "keep": "不改了",
+    "withdraw": "收回我的回答"
+  },
+  "withdraw": {
+    "title": "收回這題的回答？",
+    "body": "這題的回答和之前的紀錄都會刪掉",
+    "confirm": "收回",
+    "cancel": "再想想"
+  },
+  "live": {
+    "answered": "已記下「{option}」",
+    "skipped": "已跳過"
+  },
+  "stories": {
+    "yourChoice": "你選的",
+    "same": "跟你一樣的人",
+    "near": "跟這個選項有關的故事",
+    "others": "其他選項",
+    "every": "每個選項",
+    "more": "看更多",
+    "emptySame": "還沒有人把故事放在這裡，你可以是第一個",
+    "emptyOption": "這個選項還沒有故事",
+    "emptyAll": "這一題還沒有故事",
+    "goHome": "去首頁看看"
+  },
+  "write": {
+    "cta": "寫下你的",
+    "line": "從「{question}」寫起 · {option}",
+    "lineQuestion": "從「{question}」寫起",
+    "remove": "不從這一題寫"
+  },
+  "publish": {
+    "link": "這張卡會出現在「{option}」底下",
+    "notListed": "匿名和私人的卡不會放在選項底下"
+  },
+  "card": {
+    "answering": "回答「{question}」",
+    "removeLink": "從這一題拿掉"
+  },
+  "toast": {
+    "answerFailed": "沒記下來，再點一次",
+    "claimed": "你登入前的 {n} 個回答已經算進來了",
+    "withdrawn": "已收回",
+    "linkRemoved": "已從這一題拿掉",
+    "shareFailed": "沒存成，再試一次"
+  }
+}

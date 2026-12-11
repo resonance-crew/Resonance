@@ -1,0 +1,89 @@
+{
+  "marker": "Playground",
+  "markerLabel": "Playground: see all questions",
+  "menuRow": "Questions",
+  "list": {
+    "title": "Questions",
+    "subtitle": "Answer one question, then see how people like you, and unlike you, wrote about it",
+    "friends": "A new feature we're trying with friends, and the questions are still changing",
+    "answered": "Last time you chose “{option}” · {when}",
+    "skipped": "You skipped it · {when}",
+    "allDone": "You've answered all {total}, come back in a while to see if anything has changed",
+    "forYou": "Stories for you"
+  },
+  "home": {
+    "eyebrow": "Today's question",
+    "again": "It's been a while. Still the same?",
+    "all": "All questions"
+  },
+  "q": {
+    "position": "Question {n} of {total}",
+    "signupEyebrow": "One question first",
+    "groupLabel": "Pick the one most like you, or skip",
+    "skip": "Skip, just looking",
+    "goHome": "Go to the home feed"
+  },
+  "results": {
+    "few": "A few",
+    "skipCount": "{n} skipped",
+    "first": "You're the first to answer",
+    "threshold": "{n, plural, one {# person has answered} other {# people have answered}} so far, shares show from {min}",
+    "skippedMore": "{n, plural, one {# more person skipped it} other {# more people skipped it}}",
+    "skippedOnly": "{n, plural, one {# person skipped it} other {# people skipped it}}",
+    "youSkipped": "You skipped it, every option's stories are below",
+    "deviceOnly": "Your answer stays on this device until you <signIn>sign in</signIn>",
+    "previous": "Last time you chose “{option}” · {when}",
+    "previousSkipped": "Last time you skipped · {when}",
+    "rowLabel": "{option}, {share}",
+    "rowLabelMine": "{option}, {share}, your answer",
+    "rowLabelMineBare": "{option}, your answer",
+    "share": "Put my stories here too",
+    "shareHint": "Your public cards under your name will show under “{option}”, so readers will know you chose it",
+    "change": "Change my answer",
+    "keep": "Keep it",
+    "withdraw": "Take back my answer"
+  },
+  "withdraw": {
+    "title": "Take back your answer?",
+    "body": "Your answer to this question and its history will be deleted.",
+    "confirm": "Take back",
+    "cancel": "Not now"
+  },
+  "live": {
+    "answered": "Saved “{option}”",
+    "skipped": "Skipped"
+  },
+  "stories": {
+    "yourChoice": "Your choice",
+    "same": "People like you",
+    "near": "Stories close to this one",
+    "others": "The other options",
+    "every": "Every option",
+    "more": "See more",
+    "emptySame": "No one has put a story here yet, yours could be the first",
+    "emptyOption": "No stories for this option yet",
+    "emptyAll": "No stories for this question yet",
+    "goHome": "Look around the home feed"
+  },
+  "write": {
+    "cta": "Write yours",
+    "line": "From “{question}” · {option}",
+    "lineQuestion": "From “{question}”",
+    "remove": "Don't write from this question"
+  },
+  "publish": {
+    "link": "This card will show under “{option}”",
+    "notListed": "Anonymous and private cards aren't placed under an option"
+  },
+  "card": {
+    "answering": "In answer to “{question}”",
+    "removeLink": "Remove from this question"
+  },
+  "toast": {
+    "answerFailed": "That didn't save, tap it again",
+    "claimed": "{n, plural, one {Your answer from before you signed in is counted now} other {Your # answers from before you signed in are counted now}}",
+    "withdrawn": "Taken back",
+    "linkRemoved": "Removed from this question",
+    "shareFailed": "Couldn't save that — try again"
+  }
+}

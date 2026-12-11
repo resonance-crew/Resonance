@@ -23,6 +23,8 @@ import {
 } from '@/lib/db/firestore/client/profile';
 import { ProviderButtons } from '../ProviderButtons';
 import styles from '../auth.module.css';
+import { playgroundOn } from '@/lib/playground/flag';
+import { QUESTIONS } from '@/lib/playground/questions';
 
 type Step = 'provider' | 'profile';
 
@@ -148,7 +150,9 @@ export default function SignUpPage() {
       // being handed the writer. A `next` into the writer (an answer begun
       // before signing up) is marked so its way out goes to the feed, not
       // back here (useLeaveWriter).
-      replacePage(afterSignupPath(sanitizeNextPath(nextParam()) ?? `/${locale}/home`));
+      // The playground (NEXT_PUBLIC_PLAYGROUND only, entry B): a new account with nowhere to go is asked one
+      // question first, which it may skip or leave for the feed.
+      replacePage(afterSignupPath(sanitizeNextPath(nextParam()) ?? (playgroundOn() ? `/${locale}/questions/${QUESTIONS[0].id}?from=signup` : `/${locale}/home`)));
     } catch (err) {
       // Someone took the name between the check and the save.
       if (isHandleTaken(err)) setHandleState('taken');

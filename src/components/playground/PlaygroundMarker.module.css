@@ -1,0 +1,45 @@
+/* The header's 「測試版」 (ui-spec §1, the critique's Must 1): a pill in the row from 721, a badge on the wordmark below. */
+.marker {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  min-width: 44px;
+  /* 12 after the wordmark (the row's own gap is 20: pulled back 8), and the row's free room after it. */
+  margin-inline: -8px auto;
+  text-decoration: none;
+  flex-shrink: 0;
+}
+
+.marker:focus-visible {
+  outline: 2px solid var(--field-border-focus);
+  outline-offset: 2px;
+  border-radius: 10px;
+}
+
+.badge {
+  display: none;
+}
+
+@media (max-width: 720px) {
+  .marker {
+    display: none;
+  }
+
+  .badge {
+    display: block;
+    position: absolute;
+    top: -9px;
+    inset-inline-end: -10px;
+    padding: 1px 5px;
+    border-radius: 999px;
+    background: var(--button-tonal);
+    color: var(--button-on-tonal);
+    font-family: var(--font-body);
+    font-size: 9px;
+    font-weight: 700;
+    line-height: 1.3;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+}

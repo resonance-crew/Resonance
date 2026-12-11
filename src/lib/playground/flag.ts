@@ -6,14 +6,16 @@
  *
  * `NEXT_PUBLIC_*` is inlined into the client bundle at build time, so the browser and the server read the same value.
  */
-export function playgroundOn(env: Record<string, string | undefined> = process.env): boolean {
-  return env.NEXT_PUBLIC_PLAYGROUND === '1';
+export function playgroundOn(env?: Record<string, string | undefined>): boolean {
+  // Read literally when no env is given: Next inlines only a written-out `process.env.NEXT_PUBLIC_…` into the browser's
+  // bundle, never one read through a variable.
+  return (env ? env.NEXT_PUBLIC_PLAYGROUND : process.env.NEXT_PUBLIC_PLAYGROUND) === '1';
 }
 
 /** What the playground tells every crawler, on every response (next.config.ts) and every page (the root layout). */
 export const PLAYGROUND_ROBOTS = 'noindex, nofollow';
 
 /** The playground's extra response headers: none where it is off. */
-export function playgroundHeaders(env: Record<string, string | undefined> = process.env): { key: string; value: string }[] {
+export function playgroundHeaders(env?: Record<string, string | undefined>): { key: string; value: string }[] {
   return playgroundOn(env) ? [{ key: 'X-Robots-Tag', value: PLAYGROUND_ROBOTS }] : [];
 }

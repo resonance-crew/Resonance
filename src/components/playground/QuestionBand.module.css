@@ -1,0 +1,163 @@
+/* The home feed's question of the day (ui-spec §2 with the critique's Shoulds 1–4). A phone (≤ 640, StoryCard's
+   switch): the first band under the bar, full bleed, its paper running up under the bar's wave exactly as the first
+   StoryCard band's (margin-top -14, 32 + 14 above the words) — about 400 tall at 390 × 844. Wider: a borderless card
+   over the grid. From 720 the question and the rows stand side by side; from 1024 on the grid's own three columns,
+   the rows over the second and third. */
+.band {
+  position: relative;
+  margin: 0 calc(-1 * var(--page-pad-x));
+  margin-top: -14px;
+  padding: calc(32px + 14px) var(--page-pad-x) 20px;
+}
+
+/* Opened after the feed showed (the page still at its top): its room grows instead of the feed jumping. */
+.band[data-late] {
+  animation: bandIn 220ms ease-out;
+}
+
+@keyframes bandIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .band[data-late] {
+    animation: none;
+  }
+}
+
+.phonePaper {
+  position: absolute;
+  inset: 0;
+  background: var(--bubble-theirs);
+  overflow: hidden;
+}
+
+.cardPaper {
+  display: none;
+  position: absolute;
+  inset: 0;
+}
+
+.inner {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+.lead {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.eyebrow {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: 12px;
+  line-height: 1.4;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--color-text-muted);
+}
+
+.question {
+  margin: 8px 0 0;
+  font-family: var(--font-heading);
+  font-size: 20px;
+  line-height: 1.4;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.question:lang(zh-TW) {
+  letter-spacing: 0.02em;
+}
+
+.prev {
+  margin: 6px 0 0;
+  font-family: var(--font-body);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+.rows {
+  margin-top: 14px;
+  min-width: 0;
+}
+
+.allWide {
+  display: none;
+}
+
+.allNarrow {
+  margin-top: 12px;
+}
+
+@media (min-width: 641px) {
+  .band {
+    margin: 0 0 var(--feed-gap, 24px);
+    padding: 28px;
+  }
+
+  .phonePaper {
+    display: none;
+  }
+
+  .cardPaper {
+    display: block;
+  }
+
+  .question {
+    font-size: 22px;
+  }
+}
+
+@media (min-width: 720px) {
+  .inner {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    column-gap: 40px;
+    align-items: stretch;
+  }
+
+  .rows {
+    margin-top: 0;
+  }
+
+  .allWide {
+    display: block;
+    margin-top: auto;
+    padding-top: 20px;
+  }
+
+  .allNarrow {
+    display: none;
+  }
+}
+
+@media (min-width: 1024px) {
+  .band {
+    padding: 32px;
+  }
+
+  .inner {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: var(--feed-gap, 24px);
+  }
+
+  .rows {
+    grid-column: 2 / 4;
+  }
+
+  .question {
+    font-size: 24px;
+  }
+}

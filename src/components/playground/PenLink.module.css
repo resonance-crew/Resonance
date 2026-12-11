@@ -1,0 +1,43 @@
+.link {
+  display: inline-flex;
+  align-items: center;
+  padding-block: 12px;
+  margin-block: -12px;
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--button-on-tonal);
+  text-decoration: none;
+}
+
+.inline {
+  display: inline;
+  padding-block: 0;
+  margin-block: 0;
+  font-size: inherit;
+}
+
+.label {
+  position: relative;
+  display: inline-block;
+  padding-bottom: 3px;
+  background-repeat: round no-repeat;
+  background-size: var(--wave-size);
+  background-position: 0 100%;
+}
+
+.inline .label {
+  display: inline;
+  padding-bottom: 2px;
+}
+
+.link:hover .label {
+  background-image: var(--wave-strong);
+}
+
+.link:focus-visible {
+  outline: 2px solid var(--field-border-focus);
+  outline-offset: 2px;
+  border-radius: 6px;
+}

@@ -43,6 +43,7 @@
 }
 
 .brand {
+  position: relative;
   font-family: var(--font-heading);
   font-weight: 700;
   font-size: 22px;

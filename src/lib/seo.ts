@@ -1,3 +1,5 @@
+import { playgroundOn } from '@/lib/playground/flag';
+
 /**
  * What search engines are shown (src/app/robots.ts, src/app/sitemap.ts).
  * Pages are logical paths, served under every locale (localePrefix: 'always').
@@ -21,7 +23,10 @@ export const SITEMAP_PATH = '/sitemap.xml';
  */
 export const SITEMAP_MAX_CARDS = 1000;
 
-/** Only the production deployment is for search engines; previews and local builds keep them out entirely. */
+/**
+ * Only the production deployment is for search engines; previews and local builds keep them out entirely — and so does
+ * the playground's deployment (NEXT_PUBLIC_PLAYGROUND=1), even where Vercel calls it production.
+ */
 export function indexable(env: Record<string, string | undefined> = process.env): boolean {
-  return env.VERCEL_ENV === 'production';
+  return env.VERCEL_ENV === 'production' && !playgroundOn(env);
 }

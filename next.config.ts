@@ -1,6 +1,7 @@
 import type { NextConfig } from 'next';
 import createNextIntlPlugin from 'next-intl/plugin';
 import { securityHeaders } from './src/lib/api/securityHeaders';
+import { playgroundHeaders } from './src/lib/playground/flag';
 
 const withNextIntl = createNextIntlPlugin('./src/i18n/request.ts');
 
@@ -72,7 +73,9 @@ const nextConfig: NextConfig = {
   },
   async headers() {
     return [
-      { source: '/:path*', headers: securityHeaders(process.env) },
+      // The playground's deployment (NEXT_PUBLIC_PLAYGROUND=1, for the team and friends) tells every crawler to keep
+      // out of every response, pages, APIs and files alike (src/lib/playground/flag.ts); nothing anywhere else.
+      { source: '/:path*', headers: [...securityHeaders(process.env), ...playgroundHeaders(process.env)] },
       // The landing stage's paper puppets: every URL carries its picture's content version (`?v=`, written by
       // `npm run mascots:cast`), so a browser keeps each one for good instead of asking again on every visit.
       { source: '/mascots/:path*', headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }] },
