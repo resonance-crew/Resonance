@@ -124,6 +124,12 @@ export const LIMITS = {
   authExchange: { max: 60, windowMs: HOUR },
   /** Refreshing them (POST /api/v1/auth/refresh): every 15 minutes per signed-in device while it is in use. */
   authRefresh: { max: 400, windowMs: HOUR },
+  /**
+   * The playground (NEXT_PUBLIC_PLAYGROUND, docs/playground): an answer, a skip, a change, taking one back, the
+   * share switch, a sign-in's claim, a card's link to its question — each a write of the person's own; six questions
+   * answered and changed many times over stay far under it.
+   */
+  playgroundAnswer: { max: 200, windowMs: DAY },
 } as const satisfies Record<string, { max: number; windowMs: number }>;
 
 export type Bucket = keyof typeof LIMITS;

@@ -925,5 +925,15 @@ service cloud.firestore {
     match /connectionCardPushes/{userId} {
       allow read, write: if false;
     }
+
+    // --- the playground (NEXT_PUBLIC_PLAYGROUND only, docs/playground; server-only) ---
+    // A person's answers to the playground's questions, and the links of their cards to the questions they were
+    // written from: the Admin SDK's alone (/api/playground/*) — no client reads anyone's answer, its own included.
+    match /playgroundAnswers/{answerId} {
+      allow read, write: if false;
+    }
+    match /playgroundCardLinks/{cardId} {
+      allow read, write: if false;
+    }
   }
 }

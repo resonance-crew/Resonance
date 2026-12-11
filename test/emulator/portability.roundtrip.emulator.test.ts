@@ -131,6 +131,10 @@ const WORLD: Record<EntityName, Record<string, Record<string, unknown>>> = {
   cardSignatures: { 'card-anon': { authorId: ANON, throughLine: 't', insights: [{ span: 'a', strength: 0.5 }], usage: { input: 1, output: 2 }, error: null, updatedAt: T1 } },
   userProfiles: { [BOB]: { taste: [{ cardId: 'card-anon', w: 1 }], against: [], updatedAt: T2, centroids: { insight: [0.1, 0.2] } } },
   recommendations: { [BOB]: { date: '2026-11-20', items: [{ cardId: 'card-anon', channel: 'insight', reason: 'r', score: 0.9 }], partial: false, coldStart: false, askedOn: '2026-11-20', generatedAt: T2, shown: { 'card-anon': { n: 1, lastDay: '2026-11-20' } } } },
+  playgroundAnswers: {
+    [`${BOB}_dream`]: { uid: BOB, questionId: 'dream', optionId: 'working', at: T2, firstAt: T1, history: [{ optionId: null, at: T1 }], shareStories: true, source: 'home', setVersion: 1 },
+  },
+  playgroundCardLinks: { 'card-old': { cardId: 'card-old', authorId: BOB, questionId: 'dream', optionId: 'working', at: T2 } },
 };
 
 async function seed() {

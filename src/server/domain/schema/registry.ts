@@ -228,6 +228,12 @@ export const ENTITIES = {
   cardSignatures: { ...S('cardSignatures'), uid: ['authorId'], purge: 'rows', export: 'none' },
   userProfiles: { ...S('userProfiles'), uid: ['$id'], purge: 'root', export: 'none' },
   recommendations: { ...S('recommendations'), uid: ['$id'], purge: 'root', export: 'none' },
+
+  // --- playground (NEXT_PUBLIC_PLAYGROUND only, docs/playground; server-only) ---
+  // A person's answers to the playground's questions, and the links of their cards to the questions they were
+  // written from: theirs alone, gone with the account.
+  playgroundAnswers: { ...S('playgroundAnswers'), uid: ['uid'], purge: 'rows', export: 'none' },
+  playgroundCardLinks: { ...S('playgroundCardLinks'), uid: ['authorId'], purge: 'rows', export: 'none' },
 } as const satisfies Record<string, EntitySpec>;
 
 export type EntityName = keyof typeof ENTITIES;

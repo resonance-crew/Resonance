@@ -787,4 +787,35 @@ export const SCHEMAS = {
       shown: f.map(f.obj({ n: f.int(), lastDay: f.str() })),
     },
   }),
+
+  // --- playground (NEXT_PUBLIC_PLAYGROUND only: docs/playground/journey.md §13; server-only, the Admin SDK's) ---
+  playgroundAnswers: defineEntity({
+    version: 1,
+    id: '<uid>_<question id>',
+    complete: true,
+    fields: {
+      uid: f.str(),
+      questionId: f.str(),
+      // null: skipped.
+      optionId: f.str(),
+      at: f.instant(),
+      firstAt: f.time(),
+      history: f.list(f.obj({ optionId: f.str(), at: f.time() })),
+      shareStories: f.bool(),
+      source: f.str(),
+      setVersion: f.int(),
+    },
+  }),
+  playgroundCardLinks: defineEntity({
+    version: 1,
+    id: 'the card id',
+    complete: true,
+    fields: {
+      cardId: f.str(),
+      authorId: f.str(),
+      questionId: f.str(),
+      optionId: f.str(),
+      at: f.instant(),
+    },
+  }),
 } as const satisfies Record<string, EntitySchema>;

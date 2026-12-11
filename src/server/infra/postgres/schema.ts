@@ -253,6 +253,18 @@ export const PG_TABLES = {
   userProfiles: { table: 'user_profiles', key: [pk('user_id')], cols: {} },
   recommendations: { table: 'recommendations', key: [pk('user_id')], cols: { date: c('date', 'text') } },
 
+  // --- playground (NEXT_PUBLIC_PLAYGROUND only, docs/playground; 0003_playground.sql) ---
+  playgroundAnswers: {
+    table: 'playground_answers',
+    key: [pk('user_id', 'uid'), pk('question_id', 'questionId')],
+    cols: { optionId: c('option_id', 'text'), shareStories: c('share_stories', 'bool'), at: c('at', 'ts') },
+  },
+  playgroundCardLinks: {
+    table: 'playground_card_links',
+    key: [pk('card_id', 'cardId')],
+    cols: { authorId: c('author_id', 'text'), questionId: c('question_id', 'text'), optionId: c('option_id', 'text'), at: c('at', 'ts') },
+  },
+
   // --- outbox (Phase 3) ---
   // Phase 3 sessions (0002_sessions.sql): `identities/{provider}_{subject}` — a provider name holds no `_`.
   identities: {

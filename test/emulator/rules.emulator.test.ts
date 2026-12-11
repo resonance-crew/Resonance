@@ -1421,6 +1421,30 @@ describe('server-only records', () => {
     }
   });
 
+  // The playground (NEXT_PUBLIC_PLAYGROUND, docs/playground): a person's answers to its questions and their cards'
+  // links to them are the Admin SDK's alone (/api/playground/*) — no client reads anyone's answer, its own included,
+  // and none writes one (an answer joins a count, so a client write could stuff it).
+  it("playground answers and card links are the server's alone, their owner's too", async () => {
+    await seed(async (db) => {
+      await setDoc(doc(db, 'playgroundAnswers', 'alice_dream'), { uid: 'alice', questionId: 'dream', optionId: 'working', shareStories: true });
+      await setDoc(doc(db, 'playgroundCardLinks', 'alice-card'), { cardId: 'alice-card', authorId: 'alice', questionId: 'dream', optionId: 'working' });
+    });
+    for (const [name, id, row] of [
+      ['playgroundAnswers', 'alice_dream', { uid: 'alice', questionId: 'dream', optionId: 'doubting', shareStories: true }],
+      ['playgroundCardLinks', 'alice-card', { cardId: 'alice-card', authorId: 'alice', questionId: 'dream', optionId: null }],
+    ] as const) {
+      for (const uid of ['alice', 'bob']) {
+        await assertFails(getDoc(doc(as(uid), name, id)));
+        await assertFails(setDoc(doc(as(uid), name, id), row));
+        await assertFails(updateDoc(doc(as(uid), name, id), { optionId: null }));
+        await assertFails(deleteDoc(doc(as(uid), name, id)));
+      }
+      await assertFails(setDoc(doc(as('bob'), name, 'bob_new'), { ...row, uid: 'bob', authorId: 'bob' }));
+      await assertFails(getDocs(collection(as('alice'), name)));
+      await assertFails(getDocs(query(collection(as('alice'), name), where('questionId', '==', 'dream'))));
+    }
+  });
+
   // The recommender's vectors, each reader's taste and their cached feed are
   // the Admin SDK's alone: a private card's vector is among them.
   it("card vectors, readers' tastes and their picks are the server's alone, the reader's own included", async () => {
