@@ -234,6 +234,9 @@ export function WriteWorkspace({
       setOpenedCard(null);
       return;
     }
+    // Already open in the pane (WorkspaceShell unfolds it if folded): keep its mounted editor, step and ✓ intact
+    // rather than clearing openedAction without remounting the editor.
+    if (card.id === openedCard?.id) return;
     // Another of the viewer's cards opens in place. The draft, which stays mounted under it, is saved first;
     // a card opened before it saves as its editor goes.
     if (!showOpened) void editor.current?.saveNow().catch((err) => console.error('Save failed:', err));

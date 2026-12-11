@@ -94,8 +94,21 @@ const openedEditor = vi.hoisted(() => ({
   stepBack: vi.fn(() => false),
 }));
 vi.mock('./OpenedCardPane', () => ({
-  OpenedCardPane: ({ card, editorRef }: { card: Card; editorRef?: React.Ref<typeof openedEditor> }) => {
+  OpenedCardPane: ({
+    card,
+    editorRef,
+    editorProps,
+  }: {
+    card: Card;
+    editorRef?: React.Ref<typeof openedEditor>;
+    editorProps?: { onPrimaryActionChange?: (a: unknown) => void };
+  }) => {
     React.useImperativeHandle(editorRef, () => openedEditor);
+    const report = React.useRef(editorProps?.onPrimaryActionChange);
+    report.current = editorProps?.onPrimaryActionChange;
+    React.useEffect(() => {
+      report.current?.({ label: en.write.finish, disabled: false, loading: false, onPress: () => {} });
+    }, []);
     return <p>opened: {card.thoughtCore}</p>;
   },
 }));
@@ -437,6 +450,17 @@ describe('a card opened from the map', () => {
     await confirmLeave();
     await waitFor(() => expect(back).toHaveBeenCalledTimes(1));
     expect(openedEditor.saveNow).toHaveBeenCalled();
+  });
+
+  // Opening the same card again (double-click then Open, or reopening after folding) keeps its ✓ intact:
+  // the editor stays mounted, so clearing openedAction would drop the button until a remount.
+  it('keeps ✓ visible when opening the card already open in the pane', async () => {
+    renderWithIntl(<WriteWorkspace title={en.write.title} locale="en" />);
+    await userEvent.click(screen.getByRole('button', { name: 'open mine' }));
+    expect(screen.getByRole('button', { name: en.write.finish })).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'open mine' }));
+    expect(screen.getByRole('button', { name: en.write.finish })).toBeInTheDocument();
   });
 });
 

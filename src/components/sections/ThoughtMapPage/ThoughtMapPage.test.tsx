@@ -157,4 +157,16 @@ describe('the thought-map page', () => {
     await userEvent.click(screen.getByRole('button', { name: en.write.finish }));
     expect(screen.getByText('opened: My card (publish)')).toBeInTheDocument();
   });
+
+  // Opening the same card again keeps its ✓ intact rather than clearing action without remounting the editor.
+  it('keeps ✓ visible when opening the card already open in the pane', async () => {
+    screenAtSplit(true);
+    renderWithIntl(<ThoughtMapPage />);
+    await userEvent.click(screen.getByRole('button', { name: 'open mine' }));
+    await screen.findByText('opened: My card (write)');
+    expect(screen.getByRole('button', { name: en.write.finish })).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'open mine' }));
+    expect(screen.getByRole('button', { name: en.write.finish })).toBeInTheDocument();
+  });
 });

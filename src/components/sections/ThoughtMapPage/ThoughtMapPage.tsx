@@ -65,6 +65,9 @@ export function ThoughtMapPage() {
   const focusTitle = useCallback(() => titleRef.current?.focus({ preventScroll: true }), []);
   const openCard = (card: Card) => {
     if (split === true && card.authorId !== user?.id) router.push(`/card/${card.slug ?? card.id}`);
+    // Already open in the pane (WorkspaceShell unfolds it if folded): keep its mounted editor, step and ✓ intact
+    // rather than clearing action without remounting the editor.
+    else if (card.id === openedCard?.id) return;
     // Every card of mine opens in the editor — a 私人卡 as a shared one (round 10 §1). The card shown before it
     // saves as its editor goes.
     else {
