@@ -1,0 +1,42 @@
+/* The writer's line over the title (ui-spec §7.1): the trashed line's place and spacing (CardEditor .trashed). */
+.fold {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition:
+    grid-template-rows 150ms ease,
+    opacity 150ms ease;
+}
+
+.fold[data-closing] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+
+.clip {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  /* The gap under it folds with it: padding inside the clip, not a margin outside it. */
+  padding: 0 0 clamp(20px, 3vw, 28px);
+}
+
+.words {
+  flex: 1 1 16em;
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fold {
+    transition: none;
+  }
+}

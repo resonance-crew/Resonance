@@ -69,6 +69,18 @@ describe('MarkdownEditor', () => {
     expect(story).toHaveAttribute('lang', 'zh-TW');
   });
 
+  // The empty story's words may change after the editor is made (the playground's prompt dropped by its ✕,
+  // docs/playground/ui-spec.md §7.1): drawn at once, the same editor kept.
+  it('shows a new placeholder at once, without making the editor again', async () => {
+    const view = renderWithIntl(<MarkdownEditor value="" onChange={vi.fn()} ariaLabel="Story" placeholder="How did you know?" />);
+    const story = await screen.findByRole('textbox', { name: 'Story' });
+    await waitFor(() => expect(story.querySelector('[data-placeholder]')).toHaveAttribute('data-placeholder', 'How did you know?'));
+    const editor = editorOf(story);
+    view.rerender(<MarkdownEditor value="" onChange={vi.fn()} ariaLabel="Story" placeholder="A moment you lived" />);
+    await waitFor(() => expect(story.querySelector('[data-placeholder]')).toHaveAttribute('data-placeholder', 'A moment you lived'));
+    expect(editorOf(story)).toBe(editor);
+  });
+
   // W5: a long story isn't serialized on every key, nor are the editor's options set again with each render.
   it('given a flushRef, reports the story once typing pauses — or at once when asked or left — not on every key', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });

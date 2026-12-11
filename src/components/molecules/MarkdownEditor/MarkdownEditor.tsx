@@ -212,6 +212,10 @@ function MarkdownEditorImpl({
   // The schema and its Markdown come from editorSchema (shared with the native apps' editor island); only the
   // node views are the web's own.
   const tableLabel = tCard('table');
+  // The empty story's words, read as the plugin draws (they may change after the editor is made: the writer's
+  // playground prompt dropped by its ✕), so a new one never makes new extensions.
+  const placeholderRef = useRef(placeholder ?? '');
+  placeholderRef.current = placeholder ?? '';
   const extensions = useMemo(
     () => [
       ...storyExtensions({
@@ -224,9 +228,9 @@ function MarkdownEditorImpl({
       }),
       LatinMarks,
       HeldSelection,
-      Placeholder.configure({ placeholder: placeholder ?? '' }),
+      Placeholder.configure({ placeholder: () => placeholderRef.current }),
     ],
-    [tableLabel, placeholder],
+    [tableLabel],
   );
   // `value` seeds the editor once; from then on the editor owns its content (see MarkdownEditorProps).
   const [content] = useState(value);
@@ -323,6 +327,14 @@ function MarkdownEditorImpl({
       onFocusChangeRef.current?.(false);
     },
   });
+
+  // New words for the empty story: drawn at once (a transaction changing nothing asks the plugin again).
+  const drawnPlaceholder = useRef(placeholder);
+  useEffect(() => {
+    if (drawnPlaceholder.current === placeholder) return;
+    drawnPlaceholder.current = placeholder;
+    if (editor && !editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta('placeholder', placeholder ?? ''));
+  }, [editor, placeholder]);
 
   useImperativeHandle(
     editorRef,

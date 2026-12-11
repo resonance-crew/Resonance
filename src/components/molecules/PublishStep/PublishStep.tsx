@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, type Dispatch, type Ref, type SetStateAction } from 'react';
+import { useEffect, useId, useRef, useState, type Dispatch, type ReactNode, type Ref, type SetStateAction } from 'react';
 import { useTranslations } from 'next-intl';
 import { BareIconButton } from '@/components/atoms/BareIconButton/BareIconButton';
 import { Divider } from '@/components/atoms/Divider/Divider';
@@ -184,6 +184,8 @@ export interface PublishStepProps {
   onSecondary: () => void;
   /** Whether 捨棄修改 shows (a live card, only while there is a revision). */
   showSecondary: boolean;
+  /** A line of the page's own after 卡片類型 and its notes, before the foot (the playground's link: ui-spec §7.2). */
+  extra?: ReactNode;
 }
 
 /** What the mirror answered for a text, kept for as long as the step is: coming back with the same words asks nothing. */
@@ -228,6 +230,7 @@ export function PublishStep({
   onSubmit,
   onSecondary,
   showSecondary,
+  extra,
 }: PublishStepProps) {
   const t = useTranslations('write');
   const tPanel = useTranslations('write.publishPanel');
@@ -511,6 +514,9 @@ export function PublishStep({
             )}
           </p>
         )}
+
+        {/* 7 — the page's own line (a card written from a playground question) */}
+        {extra}
       </fieldset>
 
       <div className={styles.footRule}>

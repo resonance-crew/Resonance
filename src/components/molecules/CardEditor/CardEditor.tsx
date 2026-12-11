@@ -35,6 +35,10 @@ import { usePrefillOwnCard } from '@/lib/data/ownCardPrefill';
 import { useSharedPrivately } from '@/lib/data/privateShares';
 import { localeScript, storyLang, writerScript, type StoryScript } from '@/lib/text/script';
 import { isTrashed, isTrashRefusal, mayBeTrashed, restoreTrashedCard } from './trashedCard';
+import { PublishLink } from '@/components/playground/PublishLink';
+import { QuestionLine } from '@/components/playground/QuestionLine';
+import { playgroundOn } from '@/lib/playground/flag';
+import { useWriteFrom, type WriteFrom } from '@/lib/playground/writeFrom';
 import '@/styles/story.css';
 import styles from './CardEditor.module.css';
 
@@ -150,6 +154,11 @@ export interface CardEditorProps {
    * 儲存這張卡片 · 更新這張卡片): for the host's bar, which names the step below the split.
    */
   onStepTitleChange?: (title: string) => void;
+  /**
+   * The playground's `?question=&option=` (ui-spec §7): the writer opened from a question. Read only where the
+   * playground is on; a draft reopened finds it on this device (lib/playground/writeFrom).
+   */
+  writeFrom?: WriteFrom | null;
   /** What the page around it asks as it goes (the writer's back arrow). */
   ref?: Ref<CardEditorHandle>;
 }
@@ -255,6 +264,7 @@ export function CardEditor({
   onPendingChange,
   startPublic = false,
   onStepTitleChange,
+  writeFrom,
   ref,
 }: CardEditorProps) {
   const t = useTranslations('write');
@@ -376,6 +386,8 @@ export function CardEditor({
   if (!initial?.id && !newIdRef.current) newIdRef.current = newCardId();
   // The same id, for what is drawn from it (the preview's colours): a new card has one from its first save.
   const [cardId, setCardId] = useState(initial?.id);
+  // Written from a playground question (null where it is off): the line over the title, the prompt, the link.
+  const from = useWriteFrom(writeFrom, cardId, locale);
   // Before 匿名公開: was this card ever sent privately in a message? (asked once the step is shown; a warning only)
   const sharedPrivately = useSharedPrivately(cardId, publishLoaded);
   const values: DraftValues = { thoughtCore, story, tags, visibility, anonymous, media, accentHue };
@@ -809,6 +821,7 @@ export function CardEditor({
       // card page's cache are refreshed after the response.
       const published = await publishCard(id);
       closedRef.current = true;
+      await from?.settle(id, latest().visibility, latest().anonymous);
       prefillWritten(published.id, published.slug, true);
       // In place of the step's own address: back from the card is the writing step, never a step of a card
       // that is live now.
@@ -918,6 +931,7 @@ export function CardEditor({
       const id = draftIdRef.current;
       if (!id) throw new Error('Draft was not saved');
       closedRef.current = true;
+      await from?.settle(id, latest().visibility, latest().anonymous);
       prefillWritten(id, initial?.slug, false);
       showCard(`/card/${initial?.slug ?? id}`);
     } catch (err) {
@@ -991,6 +1005,17 @@ export function CardEditor({
             </p>
           )}
 
+          {/* The playground's line (ui-spec §7.1): only where it is on — its words load nowhere else. */}
+          {playgroundOn() && (
+            <QuestionLine
+              from={from}
+              onRemove={() => {
+                from?.drop();
+                titleRef.current?.focus();
+              }}
+            />
+          )}
+
           {/* The title: one line of intent, in the card page's own title type. */}
           <div className={styles.titleBlock}>
             <div className={`${styles.title} story-title`} data-script={type.script}>
@@ -1038,7 +1063,7 @@ export function CardEditor({
             value={story}
             onChange={takeStory}
             flushRef={storyFlushRef}
-            placeholder={t('storyPlaceholder')}
+            placeholder={from?.prompt ?? t('storyPlaceholder')}
             ariaLabel={t('storyLabel')}
             seed={17}
             script={type.script}
@@ -1090,6 +1115,7 @@ export function CardEditor({
               onSecondary={() => void discardEdits()}
               // 捨棄修改, only while a live card has a revision to drop: a draft's choices are its one button.
               showSecondary={isPublished && (hasPendingEdit || draftSnapshot(values) !== lastSavedRef.current)}
+              extra={from && !isPublished ? <PublishLink from={from} visibility={visibility} anonymous={anonymous} /> : undefined}
             />
           </div>
         )}

@@ -1,0 +1,22 @@
+/* The publish step's line for a card written from an option (ui-spec §7.2): the step's .resonance line's look. */
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: center;
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+.line > :first-child {
+  flex: none;
+}

@@ -31,6 +31,8 @@ export interface WriteWorkspaceProps {
   referenceCardId?: string;
   /** Words to start the story with (a note grown into a resonance carries its own along). */
   seedStory?: string;
+  /** The playground's question the writer was opened from (`?question=&option=`; CardEditor `writeFrom`). */
+  writeFrom?: CardEditorProps['writeFrom'];
 }
 
 /** The publish step's place in the address: the writer's own page's `?step=publish`. */
@@ -74,6 +76,7 @@ export function WriteWorkspace({
   initial,
   referenceCardId,
   seedStory,
+  writeFrom,
 }: WriteWorkspaceProps) {
   const t = useTranslations('write');
   const { user } = useAuth();
@@ -308,6 +311,7 @@ export function WriteWorkspace({
               ref={editor}
               initial={initial}
               seedStory={seedStory}
+              writeFrom={writeFrom}
               locale={locale}
               referenceCardId={referenceCardId}
               onSaveStatusChange={setSaveStatus}
