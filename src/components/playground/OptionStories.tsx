@@ -2,6 +2,7 @@
 
 import { forwardRef, useMemo } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
+import { FeedSkeleton } from '@/components/atoms/CardSkeleton/CardSkeleton';
 import { OrganicButton } from '@/components/atoms/OrganicButton/OrganicButton';
 import { CardLinkGrid, useFeedColumns } from '@/components/molecules/CardLinkGrid/CardLinkGrid';
 import { wordsIn, type PlaygroundOption } from '@/lib/playground/questions';
@@ -102,6 +103,58 @@ export function OtherOption({
         </>
       )}
     </section>
+  );
+}
+
+/**
+ * Blocks 4 and 5 while the stories load (ui-spec §5.5): every head is known from the questions file, so the heads and
+ * the layer label stand where they will be (no share yet: it comes with the data) and only the cards are skeletons — 「跟你一樣的人」 with three under the
+ * reader's option, one grid row under each other option — and nothing jumps down when the data comes.
+ */
+export function StoriesLoading({
+  option,
+  others,
+  othersHeadingId,
+  othersHeading,
+}: {
+  option: PlaygroundOption | undefined;
+  others: PlaygroundOption[];
+  othersHeadingId: string;
+  othersHeading: string;
+}) {
+  const t = useTranslations('playground');
+  const locale = useLocale();
+  const cols = useFeedColumns() ?? 1;
+  return (
+    <>
+      {option && (
+        <section className={styles.section} aria-busy="true">
+          <p className={styles.eyebrow}>{t('stories.yourChoice')}</p>
+          <h2 className={styles.yourHeading}>{wordsIn(option.text, locale)}</h2>
+          <div className={styles.layers}>
+            <div className={styles.layer}>
+              <p className={styles.layerLabel}>{t('stories.same')}</p>
+              <FeedSkeleton count={3} />
+            </div>
+          </div>
+        </section>
+      )}
+      <section aria-labelledby={othersHeadingId} aria-busy="true">
+        <h2 id={othersHeadingId} className={styles.othersHeading}>
+          {othersHeading}
+        </h2>
+        {others.map((o) => (
+          <div key={o.id} className={styles.other}>
+            <h3 className={styles.otherHeading}>
+              <span>{wordsIn(o.text, locale)}</span>
+            </h3>
+            <div className={styles.preview}>
+              <FeedSkeleton count={cols} />
+            </div>
+          </div>
+        ))}
+      </section>
+    </>
   );
 }
 

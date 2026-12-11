@@ -16,6 +16,11 @@
   max-width: 680px;
 }
 
+.answerCol {
+  min-width: 0;
+  max-width: 680px;
+}
+
 @media (min-width: 720px) {
   .top {
     max-width: none;
@@ -31,18 +36,16 @@
     column-gap: var(--feed-gap, 24px);
   }
 
+  /* Over columns 2–3 the rows run to the grid's end, as the home band's do (no 680 cap here: it stopped them 48 short
+     of the cards' edge below). */
   .answerCol {
     grid-column: 2 / 4;
+    max-width: none;
   }
 }
 
 .head {
   min-width: 0;
-}
-
-.answerCol {
-  min-width: 0;
-  max-width: 680px;
 }
 
 .eyebrow {
@@ -130,6 +133,12 @@
   justify-content: space-between;
   align-items: center;
   gap: 12px;
+}
+
+/* 「收回我的回答」 is a quiet button, no fill to show its padding: pulled back by the small button's 18 inline padding
+   (OrganicButton .sm) so its words sit on the column's one left edge; the hit box keeps its size. */
+.reanswerFoot > :first-child {
+  margin-inline-start: -18px;
 }
 
 .answerFoot {

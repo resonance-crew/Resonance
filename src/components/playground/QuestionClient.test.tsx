@@ -116,7 +116,9 @@ describe('a question page', () => {
     expect(api.calls.filter((c) => c.method !== 'GET')).toEqual([]);
     // Counts under the threshold: how many, never a share.
     expect(screen.getByText('4 people have answered so far, shares show from 10')).toBeTruthy();
-    expect(screen.getByText('2 more people skipped it')).toBeTruthy();
+    // How many skipped: on the skip row's slot alone, never a second line under it.
+    expect(screen.getByText('2 skipped')).toBeTruthy();
+    expect(screen.queryByText(/more people skipped it/)).toBeNull();
     expect(screen.getByText(/Your answer stays on this device until you/)).toBeTruthy();
     // Nobody stands under the option yet: the write block says so, after the near stories.
     expect(screen.getByText('No one has put a story here yet, yours could be the first')).toBeTruthy();
@@ -151,5 +153,20 @@ describe('a question page', () => {
     expect(await screen.findByText('Your choice')).toBeTruthy();
     expect(screen.getAllByText('A named one').length).toBeGreaterThan(0);
     expect(screen.getByRole('button', { name: 'Change my answer' })).toBeTruthy();
+  });
+
+  it('while the stories load: the heads and the layer label stand in place, only the cards are skeletons', async () => {
+    window.localStorage.setItem(
+      'resonance:playground:answers',
+      JSON.stringify({ dream: { optionId: 'working', at: new Date().toISOString(), previous: null, shareStories: false } }),
+    );
+    api.results = new Promise(() => undefined);
+    page();
+    expect(await screen.findByText('Your choice')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 2, name: "I do, and I'm working toward it" })).toBeTruthy();
+    expect(screen.getByText('People like you')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 2, name: 'The other options' })).toBeTruthy();
+    // Three under the reader's option, a row under each of the three others (one card a row in jsdom's phone width).
+    expect(screen.getAllByRole('status', { name: 'Loading' }).length).toBe(4);
   });
 });

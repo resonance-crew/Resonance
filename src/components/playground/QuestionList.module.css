@@ -64,7 +64,10 @@
   display: grid;
   grid-template-columns: 28px minmax(0, 1fr) 16px;
   gap: 12px;
-  align-items: center;
+  /* The row's content centred in the row, the number on its question's first line whether a status line follows or
+     not (the UI review: centred against two lines it zigzagged), the arrow centred. */
+  align-content: center;
+  align-items: start;
   min-height: 64px;
   padding-block: 12px;
 }
@@ -72,7 +75,7 @@
 .n {
   font-family: var(--font-heading);
   font-size: 15px;
-  line-height: 1;
+  line-height: calc(16px * 1.45);
   color: var(--color-text-muted);
   font-variant-numeric: lining-nums tabular-nums;
 }
@@ -97,6 +100,10 @@
   .qText {
     font-size: 17px;
   }
+
+  .n {
+    line-height: calc(17px * 1.45);
+  }
 }
 
 .status {
@@ -107,6 +114,7 @@
 }
 
 .arrow {
+  align-self: center;
   display: flex;
   color: var(--color-text-muted);
   opacity: 0.6;

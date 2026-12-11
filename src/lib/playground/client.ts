@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import useSWR, { mutate as globalMutate } from 'swr';
-import { callApi } from '@/lib/db/firestore/client/api';
+import { ApiError, callApi } from '@/lib/db/firestore/client/api';
 import { QUESTIONS } from './questions';
 import type { AnswerSourceBody, DeviceAnswer, ForYouBody, MyAnswerBody, QuestionListBody, QuestionResultsBody, StoryPageBody } from './types';
 
@@ -176,14 +176,20 @@ export function usePlaygroundClaim(uid: string | null, onJoined: (n: number) => 
     const local = readLocalAnswers();
     const answers: DeviceAnswer[] = Object.entries(local).map(([questionId, a]) => ({ questionId, optionId: a.optionId, at: a.at }));
     if (!answers.length) return;
-    // Claimed once per device: claimed answers leave it whatever the server keeps, so they never reach someone else.
-    writeLocal({});
+    // Claimed once per device: once the server has them they leave it whatever it kept, so they never reach someone
+    // else. Not before (the flow test: cleared first, a claim that failed lost them): a failure that may not have
+    // reached the server (offline, a 5xx) keeps them for the next sign-in or visit; a 4xx never will succeed, so it
+    // clears them too.
     callApi<{ joined: number }>('/api/playground/answers/claim', { method: 'POST', body: { answers } })
       .then(({ joined: n }) => {
+        writeLocal({});
         if (n > 0) joined.current(n);
         void refreshPlayground();
       })
-      .catch((e) => console.warn('[playground] claim', e));
+      .catch((e) => {
+        if (e instanceof ApiError && e.status >= 400 && e.status < 500) writeLocal({});
+        console.warn('[playground] claim', e);
+      });
   }, [uid]);
 }
 

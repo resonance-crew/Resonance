@@ -80,7 +80,7 @@ export function QuestionList() {
           {QUESTIONS.map((q, i) => (
             <li key={q.id} className={styles.item}>
               <QuestionRow
-                href={`/questions/${q.id}`}
+                href={`/questions/${q.id}?from=questions`}
                 n={i + 1}
                 text={wordsIn(q.text, locale)}
                 status={status(q.id)}

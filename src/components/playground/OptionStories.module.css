@@ -82,6 +82,15 @@
   scroll-margin-top: calc(var(--app-header-h) + 16px);
 }
 
+.othersHeading {
+  margin: 0 0 24px;
+  font-family: var(--font-heading);
+  font-size: 22px;
+  line-height: 1.35;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
 .otherShare {
   font-size: 14px;
   font-weight: 600;

@@ -25,25 +25,38 @@ export interface AnswerBlockProps {
 }
 
 /**
- * Under the result rows (ui-spec §4.5): how many answered (when shares can't show yet) and skipped, what a skip or
- * a signed-out answer means, 「把我的故事也放在這裡」 for a signed-in answer, and 「換一個答案」.
+ * Under the result rows (ui-spec §4.5): how many answered (when shares can't show yet), what a skip or a signed-out
+ * answer means, 「把我的故事也放在這裡」 for a signed-in answer, and 「換一個答案」. How many skipped is on the skip row
+ * alone (its share slot), never a second time here.
+ *
+ * 「你是第一個回答的人」 only when it's true (the flow test): signed in, the server counts the reader's own answer, so
+ * the first one sees 1 answered, which is theirs; signed out, their answer isn't counted, so with no one else's they
+ * read 「還沒有其他人回答」 instead.
  */
 export function AnswerBlock({ questionId, counts, skipped, signedIn, optionWords, shareStories, shareBusy, onShare, onChange, changeRef, fromSignup }: AnswerBlockProps) {
   const t = useTranslations('playground');
   const locale = useLocale();
   const answered = counts?.state.kind === 'counting' ? counts.state.answered : 0;
+  const answeredOption = !!optionWords && !skipped;
+  const countLine = !counts
+    ? null
+    : counts.state.kind === 'none'
+      ? skipped
+        ? null
+        : signedIn
+          ? t('results.first')
+          : t('results.noneElse')
+      : counts.state.kind === 'counting'
+        ? signedIn && answeredOption && answered === 1
+          ? t('results.first')
+          : t('results.threshold', { n: answered, min: SHARES_MIN_ANSWERS })
+        : null;
   const next = `/${locale}/questions/${questionId}`;
   return (
     <div className={styles.answerBlock}>
-      {counts && (
+      {countLine && (
         <div className={styles.countLines}>
-          {counts.state.kind === 'none' && !skipped && <p className={styles.quiet}>{t('results.first')}</p>}
-          {counts.state.kind === 'counting' && <p className={styles.quiet}>{t('results.threshold', { n: answered, min: SHARES_MIN_ANSWERS })}</p>}
-          {counts.skipped > 0 && (
-            <p className={styles.quiet}>
-              {counts.state.kind === 'none' ? t('results.skippedOnly', { n: counts.skipped }) : t('results.skippedMore', { n: counts.skipped })}
-            </p>
-          )}
+          <p className={styles.quiet}>{countLine}</p>
         </div>
       )}
       {skipped && <p className={styles.quiet}>{t('results.youSkipped')}</p>}

@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
-import { FeedSkeleton } from '@/components/atoms/CardSkeleton/CardSkeleton';
 import { OrganicButton } from '@/components/atoms/OrganicButton/OrganicButton';
 import { PASSAGE_CHOSEN_MS, reducedMotion } from '@/components/molecules/CardDetail/tapMotion';
 import { ConfirmModal } from '@/components/molecules/ConfirmModal/ConfirmModal';
@@ -25,13 +24,12 @@ import {
   withdrawAnswer,
 } from '@/lib/playground/client';
 import { QUESTIONS, optionOf, positionOf, questionById, wordsIn, type PlaygroundLocale } from '@/lib/playground/questions';
-import type { AnswerSourceBody, MyAnswerBody } from '@/lib/playground/types';
+import { answerSource } from '@/lib/playground/source';
+import type { MyAnswerBody } from '@/lib/playground/types';
 import { AnswerBlock } from './AnswerBlock';
 import { OptionRows, SKIP, type RowsMode } from './OptionRows';
-import { OtherOption, YourOption, hasStories, shareLabel } from './OptionStories';
+import { OtherOption, StoriesLoading, YourOption, hasStories, shareLabel } from './OptionStories';
 import styles from './QuestionPage.module.css';
-
-const SOURCES: readonly AnswerSourceBody[] = ['home', 'signup', 'share', 'questions'];
 
 /**
  * One question's page (ui-spec §4, docs/playground/journey.md §4): answer mode (the rows, nothing else), then, after
@@ -71,7 +69,6 @@ export function QuestionClient({ questionId, from }: { questionId: string; from:
   const focusNext = useRef<string | null>(null);
 
   const fromSignup = from === 'signup';
-  const source: AnswerSourceBody = SOURCES.includes(from as AnswerSourceBody) ? (from as AnswerSourceBody) : 'questions';
   const mineRow = mine ? (mine.optionId ?? SKIP) : null;
   const shownRow = pending ?? mineRow;
   const headingId = `q-${questionId}`;
@@ -98,7 +95,7 @@ export function QuestionClient({ questionId, from }: { questionId: string; from:
     try {
       let next: MyAnswerBody;
       if (uid) {
-        next = await putAnswer(questionId, optionId, source);
+        next = await putAnswer(questionId, optionId, answerSource(from, document.referrer, window.location.origin));
       } else {
         setLocalAnswer(questionId, optionId);
         next = readLocalAnswers()[questionId] ?? { optionId, at: new Date().toISOString(), previous: null, shareStories: false };
@@ -264,7 +261,12 @@ export function QuestionClient({ questionId, from }: { questionId: string; from:
           {error && !data ? (
             <LoadError onRetry={() => void mutate()} />
           ) : !data ? (
-            <FeedSkeleton count={3} />
+            <StoriesLoading
+              option={myOption}
+              others={question.options.filter((o) => o.id !== myOption?.id)}
+              othersHeadingId={`${headingId}-others`}
+              othersHeading={skipped ? t('stories.every') : t('stories.others')}
+            />
           ) : (
             <>
               {myOption && <YourOption questionId={questionId} option={myOption} stories={storiesOf(myOption.id)!} />}
