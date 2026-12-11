@@ -1,0 +1,9 @@
+{
+  "firestore": [
+    {
+      "database": "playground",
+      "rules": "firestore.rules",
+      "indexes": "firestore.indexes.json"
+    }
+  ]
+}

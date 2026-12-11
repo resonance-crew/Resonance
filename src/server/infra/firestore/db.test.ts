@@ -47,6 +47,25 @@ describe('getAdminDb', () => {
     expect(initializeFirestore).toHaveBeenCalledWith(apps[0], { preferRest: true });
   });
 
+  it("reads and writes the database the deployment names (the playground's), never (default) behind its back", () => {
+    vi.stubEnv('FIRESTORE_PREFER_REST', '');
+    vi.stubEnv('NEXT_PUBLIC_FIRESTORE_DATABASE_ID', 'playground');
+    getAdminDb();
+    expect(getFirestore).toHaveBeenCalledWith('playground');
+
+    vi.stubEnv('FIRESTORE_PREFER_REST', '1');
+    vi.stubEnv('FIRESTORE_EMULATOR_HOST', '');
+    getAdminDb();
+    expect(initializeFirestore).toHaveBeenCalledWith(apps[0], { preferRest: true }, 'playground');
+  });
+
+  it('without a database named, (default) as ever', () => {
+    vi.stubEnv('FIRESTORE_PREFER_REST', '');
+    vi.stubEnv('NEXT_PUBLIC_FIRESTORE_DATABASE_ID', '');
+    getAdminDb();
+    expect(getFirestore).toHaveBeenCalledWith();
+  });
+
   it('never asks for REST against the emulator (its REST client wants Google credentials)', () => {
     expect(prefersRest({ FIRESTORE_PREFER_REST: '1', FIRESTORE_EMULATOR_HOST: '127.0.0.1:8080' })).toBe(false);
     expect(prefersRest({ FIRESTORE_PREFER_REST: '1' })).toBe(true);
