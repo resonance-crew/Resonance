@@ -254,8 +254,8 @@ The rows stay where they were and become **result rows**. The words don't move: 
 
 **Numbers:**
 
-- Shares are computed by the server with the largest-remainder method over all non-skip answers, so the shown ones never total over 100 — in steps of 5 % while fewer than 50 have answered (the critique's Should 5: at 10 answers one friend moves an exact share by 10 %).
-- An option under 3 is sent as `few: true` with no number.
+- Shares are computed by the server with the largest-remainder method over the non-skip answers of the options that aren't 「少數」, so the shown ones never total over 100 — in steps of 5 % while fewer than 50 have answered (the critique's Should 5: at 10 answers one friend moves an exact share by 10 %).
+- An option under 3 is sent as `few: true` with no number, and counts for nothing in the others' shares: shown over everyone, they summed to 100 and the one 「少數」 row was whatever they left (the flow test: 80 % · 少數 · 0 % · 0 % made 少數 20 %, two people).
 - Under the 10-answer threshold no shares are sent at all.
 
 #### 4.4.1 Count states (the line under the rows, in the answer block)
@@ -264,14 +264,14 @@ Exactly one of these shows, as the first line of the answer block:
 
 | State | Line |
 | --- | --- |
-| 0 answers (not counting your own device-only one) | 「你是第一個回答的人」 |
-| 1–9 answers | 「目前 {n} 人回答，滿 10 人後會顯示比例」 |
+| 0 answers, signed in | 「你是第一個回答的人」 |
+| 0 answers, signed out (their own answer is on the device and isn't counted) | 「還沒有其他人回答」 |
+| 1 answer, signed in, and it is yours (an option) | 「你是第一個回答的人」 |
+| 1–9 answers otherwise | 「目前 {n} 人回答，滿 10 人後會顯示比例」 |
 | ≥ 10 | nothing here (the shares are on the rows) |
+| a skip, 0 answers | nothing here |
 
-Then the skip line, only when the skip count > 0:
-
-- 「另外有 {n} 人先跳過」
-- 「有 {n} 人先跳過」 when the answer count is 0
+How many skipped is said once, in the skip row's share slot (「{n} 人」); there is no skip line here (the UI review and the flow test: the same number twice, a few px apart, read like an error).
 
 All count lines are 13/1.5, `--color-text-muted`, 6 apart.
 
@@ -381,7 +381,7 @@ There is no write block in previews. An expanded option's section ends with its 
 
 ### 5.5 Loading and errors
 
-- **Loading**, counts not here yet: result rows show line 1 without shares and no line 2. When the counts arrive, §4.4's motion plays. Stories still loading: under each layer label, `FeedSkeleton count={3}` (block 4), and one row of skeleton per option in block 5 (`count={cols}`).
+- **Loading**, counts not here yet: result rows show line 1 without shares and no line 2. When the counts arrive, §4.4's motion plays. Stories still loading: block 4's head (你選的 and the option) and the 「跟你一樣的人」 label with `FeedSkeleton count={3}` under it, then block 5's head and each other option's h3 with one row of skeleton (`count={cols}`) — the heads are known from the questions file, so nothing jumps when the data comes.
 - **Load error** (`GET` failed): in place of blocks 4–5, `LoadError` with `onRetry` = SWR `mutate()`, 40 under the answer block, centred. The rows and the answer itself still work: the answer is written separately.
 
 ---
@@ -475,9 +475,8 @@ The questions' own words, options and prompts live in `src/lib/playground/questi
 | `results.few` | 少數 | A few |
 | `results.skipCount` | {n} 人 | {n} |
 | `results.first` | 你是第一個回答的人 | You're the first to answer |
+| `results.noneElse` | 還沒有其他人回答 | No one else has answered yet |
 | `results.threshold` | 目前 {n} 人回答，滿 {min} 人後會顯示比例 | {n, plural, one {# person has answered} other {# people have answered}} so far, shares show from {min} |
-| `results.skippedMore` | 另外有 {n} 人先跳過 | {n, plural, one {# more person skipped it} other {# more people skipped it}} |
-| `results.skippedOnly` | 有 {n} 人先跳過 | {n, plural, one {# person skipped it} other {# people skipped it}} |
 | `results.youSkipped` | 你先跳過了，每個選項的故事都在下面 | You skipped it, every option's stories are below |
 | `results.deviceOnly` | 你的回答只留在這台裝置，`<signIn>`登入`</signIn>`後才會算進來 | Your answer stays on this device until you `<signIn>`sign in`</signIn>` |
 | `results.previous` | 上次你選了「{option}」· {when} | Last time you chose “{option}” · {when} |
