@@ -129,13 +129,13 @@ class TapFacesTest {
 
     @Test fun aScreenReaderHearsWhoNeverAnyNumber() {
         val faces = TapFaces(false, listOf(dora, eli), more = true)
-        assertEquals("與這張卡片共振的人：小安、阿明，還有其他人", facesLabel(faces, "alice", author = false))
+        assertEquals("你連結的人裡，與這張卡片共振的：小安、阿明，還有其他人", facesLabel(faces, "alice", author = false))
         val mine = TapFaces(true, listOf(alice, dora), more = false)
-        assertEquals("你共振了，與這張卡片共振的人：小安", facesLabel(mine, "alice", author = false))
+        assertEquals("你共振了，你連結的人裡，與這張卡片共振的：小安", facesLabel(mine, "alice", author = false))
         // The author's line names everyone who tapped.
         assertEquals("與這張卡片共振的人：小安、阿明，還有其他人", facesLabel(faces, "bob", author = true))
         Strings.language = Strings.Language.En
-        assertEquals("Resonated with this card: 小安, 阿明, and others", facesLabel(faces, "alice", author = false))
+        assertEquals("People you're connected with who resonated: 小安, 阿明, and others", facesLabel(faces, "alice", author = false))
         assertFalse(facesLabel(faces, "alice", author = false).any { it.isDigit() })
     }
 

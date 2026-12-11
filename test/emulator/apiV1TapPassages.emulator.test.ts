@@ -135,7 +135,7 @@ describe('PUT /cards/{id}/tap/passage (setTapPassage)', () => {
 
 describe('who resonated, with their picks', () => {
   for (const id of ['long', 'masked']) {
-    it(`gives the author and every reader each pick, own row first, a stranger's too — never a note to a reader (${id})`, async () => {
+    it(`gives the author everyone's picks, and a reader only themselves and their connections — never strangers, never a note (${id})`, async () => {
       await setTap(db, 'carol', id, true);
       await setTapPassage(db, 'carol', id, first.id);
       await setTap(db, 'gus', id, true);
@@ -147,20 +147,18 @@ describe('who resonated, with their picks', () => {
         ['gus', null],
         ['carol', { text: first.text }],
       ]);
-      // Wave 2 #3b: a reader sees everyone's row with its pick, as a like is seen — gus is a stranger to alice.
+      // A reader sees only themselves and their connections with each pick — gus is a stranger to alice and carol.
       const alices = await listTaps(db, 'alice', id);
       expect(alices.people.map((p) => [p.author.handle, p.passage ?? null, p.note])).toEqual([
         ['alice', { text: second.text }, null],
-        ['gus', null, null],
         ['carol', { text: first.text }, null],
       ]);
       const carols = await listTaps(db, 'carol', id);
       expect(carols.people.map((p) => [p.author.handle, p.passage ?? null])).toEqual([
         ['carol', { text: first.text }],
         ['alice', { text: second.text }],
-        ['gus', null],
       ]);
-      // A reader's tap carries their own pick, and the picked sentences with everyone's faces.
+      // A reader's tap carries their own pick, and picked sentences of themselves and their connections only.
       const tap = (await getCardDetail(db, 'alice', id)).tap!;
       expect(tap).toMatchObject({ passage: second.id });
       expect(tap.picked?.map((x) => [x.id, x.people.map((a) => a.handle)]).sort()).toEqual([[first.id, ['carol']], [second.id, ['alice']]].sort());

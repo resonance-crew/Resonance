@@ -100,30 +100,34 @@ describe("CardTap.picked: the author's answer", () => {
     expect(handles((await getCardDetail(db, 'alice', 'rich')).tap!.faces)).toEqual(['gus', 'hana', 'bob']);
   });
 
-  it('is answered to every reader as to the author — a stranger, a picker (their own pick first), a connection of a picker — never to a signed-out visitor', async () => {
-    const all = [[ITEMS[0].id, ['gus', 'bob']], [ITEMS[1].id, ['carol']]];
-    for (const viewer of ['eli', 'gus', 'dora']) expect(await pickedBy(viewer), viewer).toEqual(all);
-    // bob picked before gus: his own pick comes first in its sentence for him.
-    expect(await pickedBy('bob')).toEqual([[ITEMS[0].id, ['bob', 'gus']], [ITEMS[1].id, ['carol']]]);
+  it('is answered to a reader for themselves and their connections only — never strangers, never to a signed-out visitor', async () => {
+    // eli is connected to nobody: sees no picked sentences at all.
+    expect(await pickedBy('eli')).toBeUndefined();
+    // dora is connected only to gus: sees gus's pick alone, never bob's or carol's.
+    expect(await pickedBy('dora')).toEqual([[ITEMS[0].id, ['gus']]]);
+    // bob is not connected to gus or carol: sees only his own pick.
+    expect(await pickedBy('bob')).toEqual([[ITEMS[0].id, ['bob']]]);
+    // Once bob connects with gus, bob sees himself first then gus (even though gus picked more recently).
+    await set('connections/bob_gus', { userIds: ['bob', 'gus'] });
+    expect(await pickedBy('bob')).toEqual([[ITEMS[0].id, ['bob', 'gus']]]);
     expect(JSON.stringify(await readCardForPage(db, 'rich-slug'))).not.toContain('picked');
   });
 
   it('is absent while nothing is picked, for the author and a reader, the rest of a reader’s answer as it was', async () => {
-    const { picked: had, ...before } = (await getCardDetail(db, 'eli', 'rich')).tap!;
-    expect(had).toHaveLength(2);
+    const { picked: had, ...before } = (await getCardDetail(db, 'dora', 'rich')).tap!;
+    expect(had).toHaveLength(1);
     await Promise.all(['gus', 'carol', 'bob'].map((uid) => db.doc(`resonanceTaps/rich_${uid}`).update({ passage: null })));
-    expect((await getCardDetail(db, 'eli', 'rich')).tap).toEqual(before);
+    expect((await getCardDetail(db, 'dora', 'rich')).tap).toEqual(before);
     expect('picked' in (await getCardDetail(db, 'alice', 'rich')).tap!).toBe(false);
   });
 
-  it("for a reader of a named card leaves out anyone with a block either way with the author or with the reader", async () => {
-    await block('alice', 'gus'); // the author's block
-    await block('eli', 'bob'); // the reader's own
-    expect(await pickedBy('eli')).toEqual([[ITEMS[1].id, ['carol']]]);
-    // dora has no block of her own: only the author's thins hers.
-    expect(await pickedBy('dora')).toEqual([[ITEMS[0].id, ['bob']], [ITEMS[1].id, ['carol']]]);
-    await block('carol', 'eli'); // and one the other way
-    expect(await pickedBy('eli')).toBeUndefined();
+  it("for a reader of a named card leaves out a connected picker across a block either way with the reader", async () => {
+    await set('connections/carol_dora', { userIds: ['carol', 'dora'] });
+    expect(await pickedBy('dora')).toEqual([[ITEMS[0].id, ['gus']], [ITEMS[1].id, ['carol']]]);
+    await block('dora', 'gus');
+    expect(await pickedBy('dora')).toEqual([[ITEMS[1].id, ['carol']]]);
+    await block('carol', 'dora');
+    expect(await pickedBy('dora')).toBeUndefined();
   });
 
   it('leaves out anyone with a block between them and the author, either way — and a sentence only they picked', async () => {
@@ -158,24 +162,23 @@ describe("CardTap.picked: the author's answer", () => {
     expect((await pickedOf('alice'))!.map((p) => p.id)).toEqual([ITEMS[0].id]);
   });
 
-  it("answers the author of an anonymous card too, and a reader of it the same whomever its author blocked", async () => {
-    expect('picked' in (await getCardDetail(db, 'eli', 'masked')).tap!).toBe(false);
+  it("answers the author of an anonymous card too, and a reader only their connections — unaffected by whom its author blocked", async () => {
+    expect('picked' in (await getCardDetail(db, 'dora', 'masked')).tap!).toBe(false);
     await Promise.all([tapped('masked', 'gus', 5, 0), tapped('masked', 'carol', 6, 0)]);
     expect(await pickedBy('alice', 'masked')).toEqual([[ITEMS[0].id, ['gus', 'carol']]]);
-    // eli is connected to neither picker and sees both, as a like is seen.
-    const open = (await getCardDetail(db, 'eli', 'masked')).tap;
-    expect(open?.picked?.map((p) => [p.id, handles(p.people)])).toEqual([[ITEMS[0].id, ['gus', 'carol']]]);
-    const openList = await listTaps(db, 'eli', 'masked', null, ITEMS[0].id);
+    // eli is connected to neither picker: sees nothing.
+    expect(await pickedBy('eli', 'masked')).toBeUndefined();
+    // dora is connected only to gus: sees gus alone (never carol).
+    const open = (await getCardDetail(db, 'dora', 'masked')).tap;
+    expect(open?.picked?.map((p) => [p.id, handles(p.people)])).toEqual([[ITEMS[0].id, ['gus']]]);
+    const openList = await listTaps(db, 'dora', 'masked', null, ITEMS[0].id);
     // A block either way between the author and a picker leaves the picker out of the author's answer alone: a
     // reader's would otherwise name the author.
     await block('alice', 'gus');
     await block('carol', 'alice');
     expect(await pickedBy('alice', 'masked')).toBeUndefined();
-    expect((await getCardDetail(db, 'eli', 'masked')).tap).toEqual(open);
-    expect(await listTaps(db, 'eli', 'masked', null, ITEMS[0].id)).toEqual(openList);
-    // The reader's own blocks are theirs to know, on an anonymous card too.
-    await block('eli', 'gus');
-    expect(await pickedBy('eli', 'masked')).toEqual([[ITEMS[0].id, ['carol']]]);
+    expect((await getCardDetail(db, 'dora', 'masked')).tap).toEqual(open);
+    expect(await listTaps(db, 'dora', 'masked', null, ITEMS[0].id)).toEqual(openList);
   });
 });
 
@@ -215,19 +218,22 @@ describe('GET /cards/{id}/taps?passage=', () => {
     expect(second.nextPageToken).toBeNull();
   });
 
-  it("gives a reader that sentence's people too — a picker's connection, a stranger, a picker (own row first) — never a note", async () => {
+  it("gives a reader only themselves and their connections for that sentence — never strangers, never a note", async () => {
     await set('notes/n1', { cardId: 'rich', fromUserId: 'bob', toUserId: 'alice', text: '我也搬過很多次家。', readAt: null, createdAt: minutesAgo(20) });
     const rows = async (viewer: string, passage?: string) =>
       (await listTaps(db, viewer, 'rich', null, passage)).people.map((p) => [p.author.handle, p.note, p.passage?.text ?? null]);
-    for (const viewer of ['dora', 'eli']) {
-      expect(await rows(viewer, ITEMS[0].id), viewer).toEqual([['gus', null, ITEMS[0].text], ['bob', null, ITEMS[0].text]]);
-      expect(await rows(viewer, ITEMS[1].id), viewer).toEqual([['carol', null, ITEMS[1].text]]);
-      expect(await rows(viewer, ITEMS[2].id), viewer).toEqual([]);
-      expect(await rows(viewer), viewer).toEqual([['gus', null, ITEMS[0].text], ['hana', null, null], ['bob', null, ITEMS[0].text], ['carol', null, ITEMS[1].text]]);
-    }
+    // dora is connected only to gus: sees only gus under passage [0] and in the whole list.
+    expect(await rows('dora', ITEMS[0].id)).toEqual([['gus', null, ITEMS[0].text]]);
+    expect(await rows('dora', ITEMS[1].id)).toEqual([]);
+    expect(await rows('dora', ITEMS[2].id)).toEqual([]);
+    expect(await rows('dora')).toEqual([['gus', null, ITEMS[0].text]]);
+    // eli is connected to nobody: sees nobody.
+    expect(await rows('eli', ITEMS[0].id)).toEqual([]);
+    expect(await rows('eli')).toEqual([]);
+    // bob sees himself (and gus once connected), never carol.
+    await set('connections/bob_gus', { userIds: ['bob', 'gus'] });
     expect(await rows('bob', ITEMS[0].id)).toEqual([['bob', null, ITEMS[0].text], ['gus', null, ITEMS[0].text]]);
-    // Their own row only under their own sentence.
-    expect(await rows('bob', ITEMS[1].id)).toEqual([['carol', null, ITEMS[1].text]]);
+    expect(await rows('bob', ITEMS[1].id)).toEqual([]);
     expect((await listTaps(db, 'eli', 'masked', null, ITEMS[0].id)).people).toEqual([]);
   });
 });

@@ -6,7 +6,7 @@ import { PICKED_CANDIDATES, PICKED_SCAN, pickedFaces, pickedIn } from '@/lib/car
 import { presentTapPassages } from '@/lib/api/v1/tapPassages';
 import type { Card } from '@/lib/db/types';
 import type { ServerCtx } from '@/server/ctx';
-import { TAP_PAGE, noteExcerpt, type TapOutcome } from '@/server/domain/taps';
+import { READER_TAP_SCAN, TAP_PAGE, noteExcerpt, type TapOutcome } from '@/server/domain/taps';
 import type { TapPick, Tapper } from '@/server/ports/repos/taps';
 import type { PageCursor } from '@/server/ports/time';
 
@@ -81,110 +81,76 @@ async function authorPeople(ctx: ServerCtx, card: Card, limit: number, after: Pa
 }
 
 /**
- * Who of `tappers` a reader may see (Wave 2 #3b, the owner: 「像按讚一樣大家都可以看到誰按」): never the author
- * and never the reader (their own row is put first by the caller), never anyone with a block between them and the
- * reader either way — on every card, the reader's own blocks being the reader's to know — and on a named card never
- * anyone with a block between them and the author either way, as the author's own list reads. On an anonymous card
- * nothing here reads the author's blocks: what a reader sees there must not change with whom its author blocked
- * (safety.md, the tap), or a face missing from it would name the author.
+ * The people a reader sees: themselves first when their tap is on, then the
+ * people they are connected with whose tap is on, newest first — never a
+ * stranger and never the card's author. On a named card, anyone with a block
+ * between them and the reader either way is left out; on an anonymous card
+ * nothing here turns on a block (and never on the author's blocks).
+ *
+ * Reads the card's taps first (`READER_TAP_SCAN`) and checks those tappers
+ * against the reader's connections by document id (P0 #6), so a reader with
+ * hundreds of connections opening a card a few people tapped reads a handful
+ * of documents rather than every connection they have; a card with
+ * `READER_TAP_SCAN` or more taps falls back to reading the reader's
+ * connections and their taps, so every connected tapper is still found.
  */
-async function readerVisible(ctx: ServerCtx, viewerId: string, card: Card, tappers: Tapper[], blocks: ReaderBlocks): Promise<Tapper[]> {
+export async function readerPeople(
+  ctx: ServerCtx,
+  viewerId: string,
+  card: Card,
+  viewerBlocks?: Promise<ReadonlySet<string>>,
+): Promise<{ mine: boolean; pick: TapPick | null; people: Tapper[] }> {
   const taps = ctx.data.taps;
-  const named = card.anonymous !== true;
-  const viewerBlocks = await blocks.viewer;
-  const first = tappers.filter((t) => t.uid !== card.authorId && t.uid !== viewerId && !viewerBlocks.has(t.uid));
-  if (!first.length) return [];
-  const authorBlocks = named ? await blocks.author() : null;
-  const head = authorBlocks ? first.filter((t) => !authorBlocks.has(t.uid)) : first;
-  if (!head.length) return [];
-  const uids = head.map((t) => t.uid);
-  const [blockViewer, blockAuthor] = await Promise.all([
-    taps.blockersOf(uids, viewerId),
-    named ? taps.blockersOf(uids, card.authorId) : Promise.resolve(new Set<string>()),
-  ]);
-  return head.filter((t) => !blockViewer.has(t.uid) && !blockAuthor.has(t.uid));
-}
-
-/** The blocks a reader's view turns on: theirs, and — read once, only when asked, on a named card — its author's. */
-interface ReaderBlocks {
-  viewer: Promise<ReadonlySet<string>>;
-  author: () => Promise<ReadonlySet<string>>;
-}
-
-function readerBlocks(ctx: ServerCtx, viewerId: string, card: Card, viewerBlocks?: Promise<ReadonlySet<string>>): ReaderBlocks {
-  let author: Promise<ReadonlySet<string>> | null = null;
-  return {
-    viewer: viewerBlocks ?? ctx.data.taps.blockedBy(viewerId),
-    author: () => (author ??= ctx.data.taps.blockedBy(card.authorId)),
-  };
+  const [own, scan] = await Promise.all([taps.ownTap(card.id, viewerId), taps.tapsOn(card.id, READER_TAP_SCAN)]);
+  const { on: mine, passage: pick } = own;
+  let found: Tapper[];
+  if (!scan.full) {
+    const candidates = scan.tappers.filter((t) => t.uid !== viewerId && t.uid !== card.authorId);
+    const linked = candidates.length ? await taps.connectedAmong(viewerId, candidates.map((t) => t.uid)) : new Set<string>();
+    found = candidates.filter((t) => linked.has(t.uid));
+  } else {
+    const others = (await taps.connectionsOf(viewerId)).filter((id) => id !== card.authorId);
+    found = await taps.tapsOnBy(card.id, others);
+  }
+  found.sort((a, b) => b.at - a.at || (a.uid < b.uid ? -1 : 1));
+  let people = found;
+  if (card.anonymous !== true && found.length) {
+    const [blocked, blockers] = await Promise.all([viewerBlocks ?? taps.blockedBy(viewerId), taps.blockersOf(found.map((t) => t.uid), viewerId)]);
+    people = found.filter((t) => !blocked.has(t.uid) && !blockers.has(t.uid));
+  }
+  return { mine, pick, people: mine ? [{ uid: viewerId, at: Number.MAX_SAFE_INTEGER, passage: pick }, ...people] : people };
 }
 
 /**
- * One page of the people a reader sees (`readerVisible`), newest first, from `after`; on the first page the reader
- * themselves first while their tap is on (with `passage`, while their pick is that one). With `passage`, only the
- * taps whose pick has that id (the author's `?passage=` alike, round 29).
+ * A reader's faces and picked sentences from `people` (themselves first when
+ * their tap is on, then their connections who resonated, newest first), in one
+ * batched profile read.
  */
-async function readerPage(
+async function readerFacesAndPicked(
   ctx: ServerCtx,
-  viewerId: string,
   card: Card,
-  own: { on: boolean; passage: TapPick | null },
-  blocks: ReaderBlocks,
-  limit: number,
-  after?: PageCursor,
-  passage?: string,
-): Promise<{ people: Tapper[]; next: PageCursor | null; full: boolean }> {
-  const page = await ctx.data.taps.tapsOnPage(card.id, limit, after, passage);
-  const people = await readerVisible(ctx, viewerId, card, page.tappers, blocks);
-  const first = after == null;
-  const mineHere = own.on && (!passage || own.passage?.id === passage);
-  return {
-    people: first && mineHere ? [{ uid: viewerId, at: Number.MAX_SAFE_INTEGER, passage: own.passage }, ...people] : people,
-    next: page.next,
-    full: page.full,
-  };
-}
-
-/** Taps a reader's answer reads at most for its faces and picked sentences: one page, newest first. */
-export const READER_SCAN = 30;
-
-/**
- * What a reader sees of who resonated (Wave 2 #3b), from one page of the newest READER_SCAN taps that are on: the
- * faces — themselves first when their tap is on, then the others `readerVisible` lets through, newest first, with a
- * profile — and the picked sentences, each with its newest PICKED_CANDIDATES pickers let through the same way, the
- * reader's own pick laid first whatever its age (so it shows the moment they pick). Only the people the answer can
- * show are asked about blocks and profiles: the first few faces and each sentence's candidates.
- */
-async function readerView(
-  ctx: ServerCtx,
-  viewerId: string,
-  card: Card,
-  own: { on: boolean; passage: TapPick | null },
-  blocks: ReaderBlocks,
+  people: Tapper[],
 ): Promise<{ faces: AuthorBody[]; more: boolean; picked: TapPickedBody[] }> {
-  const taps = ctx.data.taps;
-  const scan = await taps.tapsOnPage(card.id, READER_SCAN);
-  const viewerBlocks = await blocks.viewer;
-  const others = scan.tappers.filter((t) => t.uid !== viewerId && t.uid !== card.authorId && !viewerBlocks.has(t.uid));
-  const faceHead = others.slice(0, TAP_FACES_MAX + 4);
+  const faceHead = people.slice(0, TAP_FACES_MAX + 4);
   const story = typeof card.story === 'string' ? card.story : '';
-  const mine: Tapper[] = own.on && own.passage ? [{ uid: viewerId, at: Number.MAX_SAFE_INTEGER, passage: own.passage }] : [];
-  const sentences = story.trim() ? pickedIn(story, [...mine, ...others.filter((t) => t.passage)]) : [];
-  const asked = [...new Map([...faceHead, ...sentences.flatMap((x) => x.pickers.slice(0, PICKED_CANDIDATES))].map((t) => [t.uid, t])).values()];
-  const visible = await readerVisible(ctx, viewerId, card, asked, blocks);
-  const allowed = new Set(visible.map((t) => t.uid));
-  const found = await taps.profiles([...(own.on ? [viewerId] : []), ...allowed]);
-  if (own.on) allowed.add(viewerId);
-  const faceOf = (uid: string) => (allowed.has(uid) ? (found.get(uid) ?? null) : null);
+  const sentences = story.trim() ? pickedIn(story, people.filter((t) => t.passage)) : [];
+  const uids = [
+    ...new Set([
+      ...faceHead.map((p) => p.uid),
+      ...sentences.flatMap((s) => s.pickers.slice(0, PICKED_CANDIDATES).map((p) => p.uid)),
+    ]),
+  ];
+  const found = uids.length ? await ctx.data.taps.profiles(uids) : new Map<string, AuthorBody>();
+  const faceOf = (uid: string) => found.get(uid) ?? null;
 
-  const known = [...(own.on ? [viewerId] : []), ...faceHead.map((t) => t.uid)].map(faceOf).filter((f): f is AuthorBody => f != null);
+  const known = faceHead.map((p) => faceOf(p.uid)).filter((f): f is AuthorBody => f != null);
   const faces = known.slice(0, TAP_FACES_MAX);
-  const more = known.length > TAP_FACES_MAX || others.length > faceHead.length || scan.full;
+  const more = known.length > TAP_FACES_MAX || people.length > faceHead.length;
 
   const picked: TapPickedBody[] = [];
-  for (const x of sentences) {
-    const got = pickedFaces(x, faceOf, scan.full);
-    if (got) picked.push({ id: x.id, text: x.text, people: got.people, more: got.more });
+  for (const s of sentences) {
+    const got = pickedFaces(s, faceOf, false);
+    if (got) picked.push({ id: s.id, text: s.text, people: got.people, more: got.more });
   }
   return { faces, more, picked };
 }
@@ -266,17 +232,14 @@ export async function cardTapIn(
   }
   // A reader: on a named card, the blocks either way and whether a note would be taken in one read, beside their people.
   const named = card.anonymous !== true;
-  const blocks = readerBlocks(ctx, viewerId, card, opts.blocked);
-  const [standing, own] = await Promise.all([
+  const [standing, { mine, pick, people }] = await Promise.all([
     named ? readerStanding(ctx, viewerId, card) : { blocked: false, mayNote: true },
-    ctx.data.taps.ownTap(card.id, viewerId),
+    readerPeople(ctx, viewerId, card, opts.blocked),
   ]);
   if (standing.blocked) return null;
   const mayNote = standing.mayNote;
-  const mine = own.on;
-  const pick = own.passage;
-  const { faces, more, picked } = await readerView(ctx, viewerId, card, own, blocks);
-  // Picked sentences (Wave 2 #3b: every reader sees them, as the author does): only where there is one to show.
+  const { faces, more, picked } = await readerFacesAndPicked(ctx, card, people);
+  // Picked sentences: only the reader's own and their connections' picks; absent when there is none to show.
   const withPicked = picked.length ? { picked } : {};
   // The card's passages (round 27): the same for every reader, on the story alone; their own pick while it is one.
   // Both absent while the card offers none: a short card's answer is as it was before passages.
@@ -298,18 +261,17 @@ export async function listTapsIn(ctx: ServerCtx, viewerId: string, cardId: strin
   const card = await taps.visibleCard(viewerId, cardId);
   const view = await tapViewOf(ctx, viewerId, card);
   if (!view) throw notFound();
-  // A reader (Wave 2 #3b): pages of everyone they may see, each row with its pick, never a note; `passage` filters
-  // to one picked sentence's people, as the author's.
+  // A reader: themselves first when their tap is on, then their connections who resonated, newest first, each row
+  // with its pick and never a note; `passage` filters to one picked sentence's people (self + connections).
   if (view === 'reader') {
-    const blocks = readerBlocks(ctx, viewerId, card);
-    const own = await taps.ownTap(card.id, viewerId);
-    const page = await readerPage(ctx, viewerId, card, own, blocks, TAP_PAGE, pageToken || undefined, passage || undefined);
-    const found = await taps.profiles(page.people.map((p) => p.uid));
+    const { people } = await readerPeople(ctx, viewerId, card);
+    const filtered = passage ? people.filter((p) => p.passage?.id === passage) : people;
+    const found = filtered.length ? await taps.profiles(filtered.map((p) => p.uid)) : new Map<string, AuthorBody>();
     return {
-      people: page.people
+      people: filtered
         .filter((p) => found.has(p.uid))
         .map((p) => ({ author: found.get(p.uid)!, note: null, ...(p.passage ? { passage: { text: p.passage.text } } : {}) })),
-      nextPageToken: page.full ? page.next : null,
+      nextPageToken: null,
     };
   }
   const page = await authorPeople(ctx, card, TAP_PAGE, pageToken || undefined, await taps.blockedBy(card.authorId), passage || undefined);

@@ -817,7 +817,7 @@ object L10n {
             val label: String get() = Strings.string("card.tap.label")
             /** You resonated */
             val selfOnly: String get() = Strings.string("card.tap.selfOnly")
-            /** Resonated with this card: {names} */
+            /** People you're connected with who resonated: {names} */
             fun facesReader(names: String): String = Strings.format("card.tap.facesReader", mapOf("names" to names))
             /** Resonated with this card: {names} */
             fun facesAuthor(names: String): String = Strings.format("card.tap.facesAuthor", mapOf("names" to names))

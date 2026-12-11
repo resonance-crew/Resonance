@@ -398,8 +398,8 @@ export function buildOpenApi(): Json {
           operationId: 'setTapPassage',
           summary: 'Say which part of a card stayed with you, after you resonated: one of its passages, or none (round 27)',
           description:
-            "Pick one of `CardDetail.tap.passages` (its `id`), or send `passage: null` to clear your pick. Since Wave 2 the " +
-            "card's readers see it as its author does — the sentence marked in the story with your face (`CardDetail.tap.picked`) " +
+            "Pick one of `CardDetail.tap.passages` (its `id`), or send `passage: null` to clear your pick. The card's author " +
+            'and people you are connected with see it — the sentence marked in the story with your face (`CardDetail.tap.picked`) ' +
             'and your row of who resonated (`TapPerson.passage`); read the card again to show it. Nothing rings and nothing is counted. Checked in this order: the contract (`400`); your budget (`429`, the ' +
             "tap's); the card (`404` wherever `CardDetail.tap` is null: one you can't read, a draft, one in the trash, your " +
             'own, a named card across a block either way — an anonymous card is answered exactly as without a block); your ' +
@@ -414,11 +414,11 @@ export function buildOpenApi(): Json {
         description:
           "The card's author gets everyone, newest first, 30 a page (pass `nextPageToken` back as `pageToken`), each with " +
           'the excerpt of the latest note they left on a named card (`note`; open your conversation with them) — never across ' +
-          'a block, and never a note on an anonymous card. A reader (Wave 2) gets everyone they may see, the same pages: ' +
-          'themselves first, then everyone else who resonated, minus anyone across a block with them (and on a named card with ' +
-          'its author), each with their pick, never a note. `404` wherever `CardDetail.tap` is null. `429` is documented for a ' +
-          "budget to come; nothing answers it yet. With `passage` (round 29; a reader's too since Wave 2), the pages hold only " +
-          'the people who picked that sentence (`CardDetail.tap.picked`), the same rows, order and page size.',
+          'a block, and never a note on an anonymous card. A reader gets themselves first (when their tap is on) and the people ' +
+          'they are connected with who resonated, newest first, in one page (`nextPageToken: null`), each with their pick, never ' +
+          'a stranger and never a note. `404` wherever `CardDetail.tap` is null. `429` is documented for a ' +
+          'budget to come; nothing answers it yet. With `passage`, the list holds only the people who picked that sentence ' +
+          '(`CardDetail.tap.picked`), using the same visibility rules (everyone for the author, self and connections for a reader).',
         parameters: [
           cardId,
           { name: 'pageToken', in: 'query', required: false, description: "A page's `nextPageToken`", schema: { type: 'string', maxLength: 512 } },
@@ -426,7 +426,7 @@ export function buildOpenApi(): Json {
             name: 'passage',
             in: 'query',
             required: false,
-            description: "For the card's author: only the people who picked this sentence (a `TapPicked.id`). Ignored for a reader.",
+            description: 'Only the people who picked this sentence (a `TapPicked.id`): everyone for the author, self and connections for a reader.',
             schema: { type: 'string', pattern: '^[0-9a-f]{8}$' },
           },
         ],

@@ -100,11 +100,11 @@ export function cardTap(
  * page, each with the excerpt of the latest note they left on a named card
  * (`note`; on an anonymous card always null — nothing there opens a thread).
  * A reader: the same people as `CardDetail.tap.faces` without the cap — they
- * themselves first, then their connections —, one page, no notes. Anyone for
- * whom `tap` is null (a draft, a card in the trash, a named card across a
- * block, a card they can't read) is not_found. `passage` (round 29): the
- * author's pages of the people whose pick has that id only — the same rows,
- * order, page size and blocks; for a reader it changes nothing.
+ * themselves first, then their connections (never strangers) —, one page, each
+ * with their pick, no notes. Anyone for whom `tap` is null (a draft, a card in
+ * the trash, a named card across a block, a card they can't read) is not_found.
+ * `passage` (round 29): filters to the people whose pick has that id only —
+ * everyone for the author, self and connections for a reader.
  */
 export function listTaps(db: AdminDb, viewerId: string, cardId: string, pageToken?: string | null, passage?: string | null): Promise<TapListBody> {
   return listTapsIn(ctxFor(db), viewerId, cardId, pageToken, passage);
@@ -120,8 +120,8 @@ export function listTaps(db: AdminDb, viewerId: string, cardId: string, pageToke
  * as with none —; their tap is on, else `conflict`; a passage that is not one
  * the card offers now, `invalid_request`. One transaction writes
  * `passage: { id, text } | null` on their tap document and nothing else: no
- * bell, no push, no `at`, no `rangAt`. Only the card's author ever reads it
- * (their list), and the reader their own row.
+ * bell, no push, no `at`, no `rangAt`. The card's author and people connected
+ * with the reader see it (their list and picked sentences), never strangers.
  */
 export function setTapPassage(db: AdminDb, uid: string, cardId: string, passage: string | null): Promise<TapPassageResponseBody> {
   return setTapPassageIn(ctxFor(db), uid, cardId, passage);

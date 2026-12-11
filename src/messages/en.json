@@ -473,7 +473,7 @@
     "tap": {
       "label": "Resonate",
       "selfOnly": "You resonated",
-      "facesReader": "Resonated with this card: {names}",
+      "facesReader": "People you're connected with who resonated: {names}",
       "facesAuthor": "Resonated with this card: {names}",
       "more": "and others",
       "send": "Send",

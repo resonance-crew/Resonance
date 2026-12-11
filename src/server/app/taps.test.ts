@@ -6,7 +6,8 @@ import { countCardReadIn } from './cardReads';
 import { reportReadingIn } from './reading';
 import { passagesHash } from '@/lib/cards/tapPassages';
 import type { ServerCtx } from '@/server/ctx';
-import { cardTapIn, listTapsIn, setTapIn, setTapPassageIn } from './taps';
+import { READER_TAP_SCAN } from '@/server/domain/taps';
+import { cardTapIn, listTapsIn, readerPeople, setTapIn, setTapPassageIn } from './taps';
 
 // The taps aggregate's services on the memory context — no Firestore at all:
 // a tap turned on, asked again (nothing changes, nothing rings), taken back
@@ -96,7 +97,7 @@ describe('the taps services on memory', () => {
     expect(ctx.state.get('resonanceTaps', 'walk_carol')).toBeNull();
   });
 
-  it("who resonated: a reader sees themselves then everyone (an anonymous card never turning on its author's blocks); the author everyone but across a block", async () => {
+  it("who resonated: a reader sees themselves then their connections only (never strangers); the author everyone but across a block", async () => {
     const { ctx } = world();
     await setTapIn(ctx, 'carol', 'masked', true);
     ctx.clock.advance(1000);
@@ -106,13 +107,48 @@ describe('the taps services on memory', () => {
 
     const asAlice = await cardTapIn(ctx, 'alice', (await ctx.data.taps.visibleCard('alice', 'masked'))!, { pass: false });
     expect(asAlice).toMatchObject({ mine: true, more: false, mayNote: true });
-    expect(asAlice!.faces.map((f) => f.handle)).toEqual(['alice', 'dan', 'carol']);
+    // dan is a stranger to alice, so alice sees only herself and carol (her connection).
+    expect(asAlice!.faces.map((f) => f.handle)).toEqual(['alice', 'carol']);
 
     const list = await listTapsIn(ctx, 'bob', 'masked');
     expect(list.people.map((p) => p.author.handle)).toEqual(['alice', 'carol']);
     expect(list.people.every((p) => p.note === null)).toBe(true);
     expect(list.nextPageToken).toBeNull();
     expect(await cardTapIn(ctx, 'alice', (await ctx.data.taps.visibleCard('alice', 'masked'))!, { pass: true })).toBeNull();
+  });
+
+  it('readerPeople uses the fast tapsOn + connectedAmong path below READER_TAP_SCAN and falls back to connectionsOf on popular cards', async () => {
+    const { ctx } = world();
+    const walk = (await ctx.data.taps.visibleCard('alice', 'walk'))!;
+    await setTapIn(ctx, 'carol', 'walk', true);
+    let usedConnectionsOf = 0;
+    let usedConnectedAmong = 0;
+    const origConnectionsOf = ctx.data.taps.connectionsOf.bind(ctx.data.taps);
+    const origConnectedAmong = ctx.data.taps.connectedAmong.bind(ctx.data.taps);
+    ctx.data.taps.connectionsOf = async (uid) => {
+      usedConnectionsOf++;
+      return origConnectionsOf(uid);
+    };
+    ctx.data.taps.connectedAmong = async (uid, uids) => {
+      usedConnectedAmong++;
+      return origConnectedAmong(uid, uids);
+    };
+
+    // Fast path: 1 tap (< READER_TAP_SCAN) checks connectedAmong, never connectionsOf.
+    const small = await readerPeople(ctx, 'alice', walk);
+    expect(small.people.map((p) => p.uid)).toEqual(['carol']);
+    expect(usedConnectedAmong).toBe(1);
+    expect(usedConnectionsOf).toBe(0);
+
+    // Fallback path: READER_TAP_SCAN stranger taps push the card over the scan cap, yet carol (connected) is still found.
+    for (let i = 0; i < READER_TAP_SCAN; i++) {
+      const uid = `stranger${i}`;
+      ctx.state.seed('users', { [uid]: profile(uid) });
+      ctx.state.seed('resonanceTaps', { [`walk_${uid}`]: { cardId: 'walk', userId: uid, on: true, at: new Date(NOW + (i + 1) * 1000), rangAt: null } });
+    }
+    const popular = await readerPeople(ctx, 'alice', walk);
+    expect(popular.people.map((p) => p.uid)).toEqual(['carol']);
+    expect(usedConnectionsOf).toBe(1);
   });
 
   it('a reading report: a session counted once however often it reports, at most once a day in days', async () => {

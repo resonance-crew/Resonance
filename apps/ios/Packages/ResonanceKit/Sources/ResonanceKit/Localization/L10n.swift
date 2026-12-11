@@ -815,7 +815,7 @@ public enum L10n {
             public static var label: String { Strings.shared.string("card.tap.label") }
             /// You resonated
             public static var selfOnly: String { Strings.shared.string("card.tap.selfOnly") }
-            /// Resonated with this card: {names}
+            /// People you're connected with who resonated: {names}
             public static func facesReader(names: String) -> String { Strings.shared.format("card.tap.facesReader", ["names": names]) }
             /// Resonated with this card: {names}
             public static func facesAuthor(names: String) -> String { Strings.shared.format("card.tap.facesAuthor", ["names": names]) }
