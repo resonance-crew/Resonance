@@ -1,6 +1,7 @@
 import { getApp } from 'firebase-admin/app';
 import { getFirestore, initializeFirestore, type Firestore } from 'firebase-admin/firestore';
 import type { Messaging } from 'firebase-admin/messaging';
+import { firestoreDatabaseId } from '@/lib/db/firestore/databaseId';
 import { ensureAdminApp } from '../firebase/app';
 
 /** The server's Firestore, as infra code names it (application services never see it). */
@@ -22,8 +23,13 @@ export function prefersRest(env: Record<string, string | undefined> = process.en
 export function getAdminDb(): AdminDb {
   // The one admin app (infra/firebase/app), which Auth or App Check may have made already; Firestore's settings are this module's.
   ensureAdminApp();
-  // Asking again with the same settings answers the same instance.
-  return prefersRest() ? initializeFirestore(getApp(), { preferRest: true }) : getFirestore();
+  // Asking again with the same settings answers the same instance. A deployment that names a database of its own
+  // (the playground's) reads and writes only that one.
+  const database = firestoreDatabaseId();
+  if (prefersRest()) {
+    return database ? initializeFirestore(getApp(), { preferRest: true }, database) : initializeFirestore(getApp(), { preferRest: true });
+  }
+  return database ? getFirestore(database) : getFirestore();
 }
 
 /**
