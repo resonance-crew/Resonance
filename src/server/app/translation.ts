@@ -61,7 +61,7 @@ export async function translateCard(
   const tags = storedTranslatedTags((card as { summaryTranslations?: unknown }).summaryTranslations, to, tagsOfCard(card.tags));
   const tagsPart = tags ? { tags } : {};
   const kept = await ctx.data.translations.getKeptTranslation(card.id, to);
-  if (kept && kept.hash === hash) {
+  if (kept && kept.hash === hash && kept.title.trim().length > 0 && (!story.trim() || kept.story.trim().length > 0)) {
     const passages = await placedPassages(ctx, card.id, to, kept.story, offered, kept.passages, deps);
     return { to, title: kept.title, story: kept.story, ...(passages.length ? { passages } : {}), ...tagsPart };
   }

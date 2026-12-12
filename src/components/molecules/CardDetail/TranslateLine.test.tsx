@@ -171,6 +171,20 @@ describe('the line’s states (§F2)', () => {
     expect(fetchMock).toHaveBeenCalledWith('/api/v1/cards/bridge-rain/translation', expect.objectContaining({ body: JSON.stringify({ to: 'zh-TW' }) }));
   });
 
+  // The blank reading page: an answer whose story came back empty must never replace the story with nothing.
+  it('an answer with an empty story (or title) is a failure: the original story stays on the page', async () => {
+    answer(200, { to: 'en', title: 'A walk in the rain', story: '   ' });
+    draw();
+    fireEvent.click(screen.getByRole('button', { name: 'Translate to English' }));
+    await screen.findByText('Couldn’t translate,');
+    expect(screen.getByTestId('title')).toHaveTextContent('雨中的散步');
+    expect(screen.getByTestId('story')).toHaveTextContent('那天下著雨');
+    answer(200, { to: 'en', title: '', story: EN_TRANSLATION.story });
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await screen.findByText('Couldn’t translate,');
+    expect(screen.getByTestId('story')).toHaveTextContent('那天下著雨');
+  });
+
   it('signed out, the line shows and its tap goes to sign-in', () => {
     const onSignIn = vi.fn();
     draw({ signedIn: false, onSignIn });

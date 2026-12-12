@@ -210,11 +210,14 @@ export function CardDetailClient({ slug, seed }: CardDetailClientProps) {
     isOwner,
     signedIn: !!user,
     authLoading: loading,
+    hold: gate !== 'show',
     locale,
     storyRef,
     onSignIn: () => router.push('/signin'),
   });
-  const story = tr.shown?.story ?? data?.card?.story;
+  const translatedTitle = tr.shown?.title?.trim() ? tr.shown.title : null;
+  const translatedStory = tr.shown?.story?.trim() ? tr.shown.story : null;
+  const story = translatedStory ?? data?.card?.story;
   // In translation (round 31 §R1–§R2): the passages and the picked sentences in the translation's words, by id —
   // only those the translation says (the server placed them: TranslationResponse.passages).
   const shownTap = useMemo(() => (tr.shown ? tapInTranslation(lists.tap, tr.shown.passages) : lists.tap), [tr.shown, lists.tap]);
@@ -227,7 +230,7 @@ export function CardDetailClient({ slug, seed }: CardDetailClientProps) {
     () => ({ seconds: readSeconds(cardStory), minutes: readMinutes(cardStory), contents: storyHasContents(cardStory) }),
     [cardStory],
   );
-  const shownTitleNow = tr.shown?.title ?? data?.card?.thoughtCore ?? '';
+  const shownTitleNow = translatedTitle ?? data?.card?.thoughtCore ?? '';
   const shownStoryNow = story ?? '';
   const shownType = useMemo(() => storyType(shownTitleNow, shownStoryNow), [shownTitleNow, shownStoryNow]);
 
@@ -308,8 +311,8 @@ export function CardDetailClient({ slug, seed }: CardDetailClientProps) {
   const hasResonance = resonances.cards.length > 0;
   // How the title and story are set (src/styles/story.css), read off both together, the same on the server and here.
   // The title and story shown: the card's, or its translation (set in its own script's type and lang).
-  const shownTitle = tr.shown?.title ?? card.thoughtCore;
-  const shownStory = tr.shown?.story ?? card.story;
+  const shownTitle = translatedTitle ?? card.thoughtCore;
+  const shownStory = translatedStory ?? card.story;
   // The tags too, while the translation says one for each (made beside the feed's translated summary, 2026-11-26).
   const translatedTags = tr.shown?.tags && tr.shown.tags.length === card.tags.length ? tr.shown.tags : null;
   const shownTags = translatedTags ?? card.tags;

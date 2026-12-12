@@ -81,7 +81,7 @@ export function forgetKeptOriginals(): void {
 /** What the server answered, as the line reads it. */
 type Asked = { ok: true; translation: Translation } | { ok: false; why: 'spent' | 'failed' | 'signin' };
 
-async function askTranslation(key: string, to: TranslationTarget): Promise<Asked> {
+async function askTranslation(key: string, to: TranslationTarget, expectStory: boolean): Promise<Asked> {
   try {
     const res = await fetch(`/api/v1/cards/${encodeURIComponent(key)}/translation`, {
       method: 'POST',
@@ -91,7 +91,12 @@ async function askTranslation(key: string, to: TranslationTarget): Promise<Asked
     });
     if (res.ok) {
       const body = (await res.json()) as { title?: unknown; story?: unknown; passages?: unknown; tags?: unknown };
-      if (typeof body.title === 'string' && typeof body.story === 'string') {
+      if (
+        typeof body.title === 'string' &&
+        typeof body.story === 'string' &&
+        body.title.trim().length > 0 &&
+        (!expectStory || body.story.trim().length > 0)
+      ) {
         const passages = Array.isArray(body.passages)
           ? body.passages.filter((p): p is { id: string; text: string } => !!p && typeof p.id === 'string' && typeof p.text === 'string' && p.text.length > 0)
           : [];
@@ -149,6 +154,7 @@ export function useStoryTranslation({
   isOwner,
   signedIn,
   authLoading = false,
+  hold = false,
   locale,
   storyRef,
   onSignIn,
@@ -158,6 +164,8 @@ export function useStoryTranslation({
   signedIn: boolean;
   /** While auth settles, who is reading is not known (the owner? signed in?): nothing is offered, a tap does nothing. */
   authLoading?: boolean;
+  /** The card page is still held (blocks / anonymous visibility check): wait before auto-translating. */
+  hold?: boolean;
   locale: string;
   storyRef: RefObject<HTMLElement | null>;
   onSignIn: () => void;
@@ -175,19 +183,45 @@ export function useStoryTranslation({
   const lineRef = useRef<HTMLDivElement | null>(null);
   const anchor = useRef<{ index: number; y: number } | null>(null);
   const asked = useRef('');
+  const mountedRef = useRef(true);
+  const requestSeq = useRef(0);
+  const readyToast = useRef<number | null>(null);
 
-  // a new card (or language): start again
+  const dismissReadyToast = useCallback(() => {
+    if (readyToast.current != null) {
+      toast.dismiss(readyToast.current);
+      readyToast.current = null;
+    }
+  }, [toast]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      requestSeq.current += 1;
+      dismissReadyToast();
+    };
+  }, [dismissReadyToast]);
+
+  // a new card, language, or edited words: start again
   const ident = `${card?.id ?? ''}|${to ?? ''}|${card?.thoughtCore.length ?? 0}:${card?.story.length ?? 0}`;
   const title = card?.thoughtCore ?? '';
   const story = card?.story ?? '';
   const wordsKey = useMemo(() => `${ident}|${wordsHash(title, story)}`, [ident, title, story]);
-  const [seen, setSeen] = useState(ident);
-  if (seen !== ident) {
-    setSeen(ident);
+  const latestWordsKey = useRef(wordsKey);
+  latestWordsKey.current = wordsKey;
+  const [seen, setSeen] = useState(wordsKey);
+  if (seen !== wordsKey) {
+    setSeen(wordsKey);
     setState('can');
     setTranslation(null);
     setShowing(false);
   }
+  useEffect(() => {
+    requestSeq.current += 1;
+    asked.current = '';
+    dismissReadyToast();
+  }, [wordsKey, dismissReadyToast]);
 
   const swapIn = useCallback(
     (on: boolean, keepPlace = false) => {
@@ -203,11 +237,13 @@ export function useStoryTranslation({
   const translate = useCallback(
     async (byItself: boolean) => {
       if (!card || !to) return;
-      const kept = answered.get(wordsKey);
+      const myWordsKey = wordsKey;
+      const myReq = ++requestSeq.current;
+      const kept = answered.get(myWordsKey);
       if (!kept) setState('working');
-      const answer: Asked = kept ? { ok: true, translation: kept } : await askTranslation(key, to);
-      if (!kept && asked.current !== ident) return; // the page moved on to another card
-      if (answer.ok) remember(wordsKey, answer.translation);
+      const answer: Asked = kept ? { ok: true, translation: kept } : await askTranslation(key, to, card.story.trim().length > 0);
+      if (answer.ok) remember(myWordsKey, answer.translation);
+      if (!mountedRef.current || requestSeq.current !== myReq || latestWordsKey.current !== myWordsKey) return;
       if (!answer.ok) {
         if (answer.why === 'signin') onSignIn();
         setState(answer.why === 'spent' ? 'spent' : answer.why === 'signin' ? 'can' : 'failed');
@@ -217,22 +253,36 @@ export function useStoryTranslation({
       const line = lineRef.current?.getBoundingClientRect();
       const inView = !line || (line.bottom >= 0 && line.top <= window.innerHeight);
       if (!byItself || inView) {
+        dismissReadyToast();
         swapIn(true);
         return;
       }
       // scrolled past the line: nothing moves; the toast offers it
       setState('original');
-      toast.show({ message: t('ready'), action: { label: t('show'), ariaLabel: `${t('ready')} · ${t('show')}`, icon: 'globe', onAction: () => swapIn(true, true) } });
+      dismissReadyToast();
+      readyToast.current = toast.show({
+        message: t('ready'),
+        action: {
+          label: t('show'),
+          ariaLabel: `${t('ready')} · ${t('show')}`,
+          icon: 'globe',
+          onAction: () => {
+            if (!mountedRef.current || latestWordsKey.current !== myWordsKey) return;
+            readyToast.current = null;
+            swapIn(true, true);
+          },
+        },
+      });
     },
-    [card, to, key, ident, wordsKey, onSignIn, swapIn, t, toast],
+    [card, to, key, wordsKey, onSignIn, swapIn, t, toast, dismissReadyToast],
   );
 
   // 自動翻譯: ask as the page opens (once per card), unless 顯示原文 kept this card original for the visit
   useEffect(() => {
-    if (!auto || !to || !signedIn || !card || keptOriginal.has(card.id) || asked.current === ident) return;
-    asked.current = ident;
+    if (hold || !auto || !to || !signedIn || !card || keptOriginal.has(card.id) || asked.current === wordsKey) return;
+    asked.current = wordsKey;
     void translate(true);
-  }, [auto, to, signedIn, card, ident, translate]);
+  }, [hold, auto, to, signedIn, card, wordsKey, translate]);
 
   // after a swap from the toast: the block that was at the top stands where it stood
   useLayoutEffect(() => {
@@ -259,15 +309,16 @@ export function useStoryTranslation({
       onSignIn();
       return;
     }
+    dismissReadyToast();
     if (state === 'translated') {
       keptOriginal.add(card.id);
       swapIn(false);
     } else if (state === 'original' && translation) swapIn(true);
     else if (state === 'can' || state === 'failed' || state === 'original') {
-      asked.current = ident;
+      asked.current = wordsKey;
       void translate(false);
     }
-  }, [card, to, signedIn, state, translation, ident, onSignIn, swapIn, translate]);
+  }, [card, to, signedIn, state, translation, wordsKey, onSignIn, swapIn, translate, dismissReadyToast]);
 
   return { offered: !!to, state, shown: showing ? translation : null, swaps, lineRef, act, announce };
 }

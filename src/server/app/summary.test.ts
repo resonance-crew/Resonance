@@ -113,6 +113,16 @@ describe('translateCard (memory)', () => {
   });
 });
 
+describe('translateCard: a kept translation with no words', () => {
+  it('a kept translation whose story is empty is never served (it blanked the reading page): the model is asked again', async () => {
+    const translate = vi.fn(async ({ title, story }: { title: string; story: string }) => ({ title: `EN ${title}`, story: `EN ${story}` }));
+    ctx.state.put('cards/pub1/translations', 'en', { title: 'Kept', story: '', hash: translationHash(TITLE, STORY) });
+    expect(await translateCard(ctx, 'carol', 'pub1', 'en', { translate, model: () => 'm' })).toEqual({ to: 'en', title: `EN ${TITLE}`, story: `EN ${STORY}` });
+    expect(translate).toHaveBeenCalledTimes(1);
+    expect(ctx.state.get('cards/pub1/translations', 'en')).toMatchObject({ story: `EN ${STORY}` });
+  });
+});
+
 describe('backfillCardSummaries (memory)', () => {
   it('a dry run writes nothing; a run writes each due summary once and leaves current ones alone', async () => {
     ctx.state.seed('cards', {

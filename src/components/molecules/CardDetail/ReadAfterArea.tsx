@@ -33,33 +33,64 @@ export interface ReadAfterAreaProps {
  */
 export function ReadAfterArea({ cardId, cardTitle, referenceCardId, author, tap, trailing, translated, script, quoteWords }: ReadAfterAreaProps) {
   const { user, loading } = useAuth();
+  const isOwner = !!user && user.id === author.id;
+  const hidden = loading || isOwner;
 
   // Fade in on first viewport entry (IntersectionObserver; shows immediately
-  // where the API is unavailable, e.g. jsdom).
+  // where the API is unavailable, e.g. jsdom, or under reduced motion).
   const ref = useRef<HTMLDivElement>(null);
   const [shown, setShown] = useState(false);
   useEffect(() => {
+    if (shown || hidden) return;
     const el = ref.current;
     if (!el || typeof IntersectionObserver === 'undefined') {
       setShown(true);
       return;
     }
+    if (typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setShown(true);
+      return;
+    }
+    const inOrAboveViewport = () => {
+      const rect = el.getBoundingClientRect();
+      // Reveal once the block enters (or sits above) the viewport: no bottom dead zone that can trap
+      // the end row at opacity: 0 when a short/translated story stops near the viewport's bottom edge.
+      return rect.height > 0 && rect.top < window.innerHeight;
+    };
+    if (inOrAboveViewport()) {
+      setShown(true);
+      return;
+    }
+    let done = false;
+    const reveal = () => {
+      if (done) return;
+      done = true;
+      setShown(true);
+      io.disconnect();
+      window.removeEventListener('scroll', check);
+      window.removeEventListener('resize', check);
+    };
+    const check = () => {
+      if (inOrAboveViewport()) reveal();
+    };
     const io = new IntersectionObserver(
       (entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
-          setShown(true);
-          io.disconnect();
-        }
+        if (entries.some((e) => e.isIntersecting || e.boundingClientRect.top < window.innerHeight)) reveal();
       },
-      { rootMargin: '0px 0px -8% 0px' },
+      { rootMargin: '0px', threshold: 0 },
     );
     io.observe(el);
-    return () => io.disconnect();
-  }, []);
+    window.addEventListener('scroll', check, { passive: true });
+    window.addEventListener('resize', check);
+    return () => {
+      done = true;
+      io.disconnect();
+      window.removeEventListener('scroll', check);
+      window.removeEventListener('resize', check);
+    };
+  }, [shown, hidden]);
 
-  if (loading) return null;
-  // The author sees their own line instead (AuthorTaps): resonating with, writing to, or saving yourself mean nothing.
-  if (user && user.id === author.id) return null;
+  if (hidden) return null;
 
   return (
     <div
