@@ -14,6 +14,7 @@
   "home": {
     "eyebrow": "今天的一題",
     "again": "過了一陣子，還是這樣嗎？",
+    "revisit": "再想一次，還是這樣嗎？",
     "all": "全部題目"
   },
   "q": {
@@ -86,5 +87,8 @@
     "withdrawn": "已收回",
     "linkRemoved": "已從這一題拿掉",
     "shareFailed": "沒存成，再試一次"
+  },
+  "settings": {
+    "deleteElsewhere": "這裡的帳號跟正式站共用，要刪除帳號請到 resonance.channel 的「設定 → 刪除帳號」"
   }
 }

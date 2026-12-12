@@ -13,8 +13,7 @@ import type { AnswerSourceBody, DeviceAnswer, ForYouBody, MyAnswerBody, Question
  */
 
 const ANSWERS_KEY = 'resonance:playground:answers';
-const BAND_DAY_KEY = 'resonance:playground:homeBandDay';
-/** A question answered this long ago is asked again (journey §7). */
+/** A question answered this long ago is asked again with 「過了一陣子」 (journey §7); sooner, with 「再想一次」. */
 export const ASK_AGAIN_MS = 30 * 24 * 60 * 60_000;
 
 export type LocalAnswers = Record<string, MyAnswerBody>;
@@ -86,37 +85,17 @@ export function useLocalAnswers(): LocalAnswers {
   return useSyncExternalStore(subscribe, readLocalAnswers, () => EMPTY);
 }
 
-/** Today as the reader's calendar has it, for 「首頁一天最多出一題」. */
-export function todayKey(now = new Date()): string {
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-}
-
-export function homeBandShownToday(now = new Date()): boolean {
-  try {
-    return window.localStorage.getItem(BAND_DAY_KEY) === todayKey(now);
-  } catch {
-    return false;
-  }
-}
-
-export function markHomeBandDay(now = new Date()) {
-  try {
-    window.localStorage.setItem(BAND_DAY_KEY, todayKey(now));
-  } catch {
-    // Nothing to keep it in: the band may show again today.
-  }
-}
-
 /**
- * The question due on the home band (journey §3 A, §7): the first unanswered one in the file's order; after all of
- * them, the one answered longest ago if that was at least 30 days back (a re-ask); else none.
+ * The question on the home band, on every home open (the owner, 2026-12-12: 「每次进到首页都可以有那个问题的区块」): the
+ * first unanswered one in the file's order; after all of them, the one answered longest ago, asked again — `stale` when
+ * that was at least 30 days back (journey §7's 「過了一陣子」), so the band can say which.
  */
 export function dueQuestion(answers: Record<string, Pick<MyAnswerBody, 'optionId' | 'at'> | null | undefined>, now = new Date()) {
   const open = QUESTIONS.find((q) => !answers[q.id]);
-  if (open) return { id: open.id, again: false as const, previous: null };
+  if (open) return { id: open.id, again: false as const, stale: false, previous: null };
   const oldest = QUESTIONS.map((q) => ({ id: q.id, a: answers[q.id]! })).sort((x, y) => Date.parse(x.a.at) - Date.parse(y.a.at))[0];
-  if (!oldest || now.getTime() - Date.parse(oldest.a.at) < ASK_AGAIN_MS) return null;
-  return { id: oldest.id, again: true as const, previous: oldest.a };
+  if (!oldest) return null;
+  return { id: oldest.id, again: true as const, stale: now.getTime() - Date.parse(oldest.a.at) >= ASK_AGAIN_MS, previous: oldest.a };
 }
 
 /* ───────────── the server ───────────── */

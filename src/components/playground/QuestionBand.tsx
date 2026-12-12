@@ -15,8 +15,6 @@ import { wobRect } from '@/lib/design/wobRect';
 import { useElementSize } from '@/lib/hooks/useElementSize';
 import {
   dueQuestion,
-  homeBandShownToday,
-  markHomeBandDay,
   putAnswer,
   refreshPlayground,
   setLocalAnswer,
@@ -31,15 +29,12 @@ import { OptionRows, SKIP } from './OptionRows';
 import { PenLink } from './PenLink';
 import styles from './QuestionBand.module.css';
 
-/** In view this long, the band counts as seen for the day (the owner's call 1, the critique's default). */
-const SEEN_MS = 1000;
 const R = 22;
 
 /**
- * The home feed's question of the day (ui-spec §2): the first unanswered question (or, after all six, one answered a
- * month ago), at most once a day — it counts as shown once it has been in view for a second, answered or not
- * (「首頁一天最多出一題」). It never pushes the feed down under the reader: decided after the first cards showed and
- * the page already scrolled, it isn't shown this visit. A phone's band, a wider window's borderless card. One tap
+ * The home feed's question (ui-spec §2): on every home open (the owner, 2026-12-12), the first unanswered question, or
+ * after all six the one answered longest ago, asked again. It never pushes the feed down under the reader: decided
+ * after the first cards showed and the page already scrolled, it isn't shown this visit. A phone's band, a wider window's borderless card. One tap
  * answers and opens the question's page in results mode.
  */
 export function QuestionBand({ feedShown, onShown }: { feedShown: boolean; onShown: (shown: boolean) => void }) {
@@ -54,7 +49,7 @@ export function QuestionBand({ feedShown, onShown }: { feedShown: boolean; onSho
   usePlaygroundClaim(uid, (n) => toast.show({ message: t('toast.claimed', { n }) }));
   const local = useLocalAnswers();
   const server = useServerAnswers(hydrated && !loading ? uid : null);
-  const [decision, setDecision] = useState<{ id: string; again: boolean; previous: Pick<MyAnswerBody, 'optionId' | 'at'> | null; late: boolean } | null | undefined>(undefined);
+  const [decision, setDecision] = useState<{ id: string; again: boolean; stale: boolean; previous: Pick<MyAnswerBody, 'optionId' | 'at'> | null; late: boolean } | null | undefined>(undefined);
   const [pending, setPending] = useState<string | null>(null);
   const feedShownRef = useRef(feedShown);
   feedShownRef.current = feedShown;
@@ -66,7 +61,6 @@ export function QuestionBand({ feedShown, onShown }: { feedShown: boolean; onSho
       if (server.error) setDecision(null);
       return;
     }
-    if (homeBandShownToday()) return setDecision(null);
     const answers: Record<string, Pick<MyAnswerBody, 'optionId' | 'at'> | null> = {};
     if (uid) for (const q of server.data!.questions) answers[q.id] = q.mine;
     else Object.assign(answers, local);
@@ -80,26 +74,7 @@ export function QuestionBand({ feedShown, onShown }: { feedShown: boolean; onSho
   const shown = !!decision;
   useEffect(() => onShown(shown), [shown, onShown]);
 
-  // Seen for a second: the day's band has been shown.
   const ref = useRef<HTMLElement>(null);
-  useEffect(() => {
-    const el = ref.current;
-    if (!shown || !el || typeof IntersectionObserver === 'undefined') return;
-    let timer = 0;
-    const io = new IntersectionObserver(
-      ([entry]) => {
-        window.clearTimeout(timer);
-        if (entry.isIntersecting) timer = window.setTimeout(() => markHomeBandDay(), SEEN_MS);
-      },
-      { threshold: 0.5 },
-    );
-    io.observe(el);
-    return () => {
-      io.disconnect();
-      window.clearTimeout(timer);
-    };
-  }, [shown]);
-
   const { w, h } = useElementSize(ref, 0, 0, [shown]);
   const shape = useMemo(
     () => (w > 0 && h > 0 ? wobRect(w, h, R, 7, Math.min(w, h) * 0.025, { segmentsH: [3, 4], segmentsV: [2, 3], curve: 0.55, cornerJitter: 0.7, cornerOffset: 4 }) : ''),
@@ -123,7 +98,6 @@ export function QuestionBand({ feedShown, onShown }: { feedShown: boolean; onSho
   const answer = async (optionId: string | null) => {
     if (pending !== null) return;
     setPending(optionId ?? SKIP);
-    markHomeBandDay();
     const hold = new Promise((r) => window.setTimeout(r, reducedMotion() ? 0 : PASSAGE_CHOSEN_MS));
     try {
       if (uid) await putAnswer(question.id, optionId, 'home');
@@ -157,7 +131,7 @@ export function QuestionBand({ feedShown, onShown }: { feedShown: boolean; onSho
       </span>
       <div className={styles.inner}>
         <div className={styles.lead}>
-          <p className={styles.eyebrow}>{decision.again ? t('home.again') : t('home.eyebrow')}</p>
+          <p className={styles.eyebrow}>{decision.again ? t(decision.stale ? 'home.again' : 'home.revisit') : t('home.eyebrow')}</p>
           <h2 id={headingId} className={styles.question} lang={locale}>
             {wordsIn(question.text, locale)}
           </h2>

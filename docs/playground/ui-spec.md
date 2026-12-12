@@ -63,7 +63,7 @@ Page margin: `--page-pad-x` (`clamp(20px, 4vw, 48px)`). Reading column: `--measu
 
 ### 2.1 When it shows
 
-Show the band when the flag is on, the reader has a question due today (journey §3 A, §7: an unanswered one in file order, or after all six the oldest one answered ≥ 30 days ago), and `resonance:playground:homeBandDay` isn't today's date. `homeBandDay` is set to today once the band has been at least half in view for 1 s, and on any answer or skip in it (§0.3 item 8): someone who scrolls past it meets it again tomorrow, not on every open today.
+Show the band on every home open when the flag is on (the owner, 2026-12-12: 「每次进到首页都可以有那个问题的区块」, replacing the once-a-day `homeBandDay` of §0.3 item 8): the first unanswered question in file order, or after all six the one answered longest ago, asked again — eyebrow 「過了一陣子，還是這樣嗎？」 when that answer is ≥ 30 days old (journey §7), 「再想一次，還是這樣嗎？」 sooner.
 
 Which question is due comes from `GET /api/playground/questions` when signed in, and from `localStorage` when signed out.
 
@@ -118,7 +118,6 @@ They are built on the banded-row language of 「選一段」 (`TapPassages`): `B
   2. The answer is written right away: with `PUT /api/playground/answers/{qid}` when signed in, on the device when signed out (§0.3 item 6).
   3. After **300 ms** (`PASSAGE_CHOSEN_MS`, 0 under reduced motion): in the band, navigate to `/questions/{qid}?from=home` (the page opens in results mode, §4.3); on the question page, switch to results mode in place.
   4. If the PUT fails: the toast 「沒記下來，再點一次」, the rows go back to answer mode, and the local answer is removed.
-  5. `homeBandDay` is set to today on any answer or skip made in the band.
 
 ### 2.5 Band a11y
 
