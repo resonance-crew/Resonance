@@ -1,7 +1,7 @@
 import { getApp } from 'firebase-admin/app';
 import { getFirestore, initializeFirestore, type Firestore } from 'firebase-admin/firestore';
 import type { Messaging } from 'firebase-admin/messaging';
-import { firestoreDatabaseId } from '@/lib/db/firestore/databaseId';
+import { deploymentDatabaseId } from '@/lib/db/firestore/databaseId';
 import { ensureAdminApp } from '../firebase/app';
 
 /** The server's Firestore, as infra code names it (application services never see it). */
@@ -25,7 +25,7 @@ export function getAdminDb(): AdminDb {
   ensureAdminApp();
   // Asking again with the same settings answers the same instance. A deployment that names a database of its own
   // (the playground's) reads and writes only that one.
-  const database = firestoreDatabaseId();
+  const database = deploymentDatabaseId(!!process.env.FIRESTORE_EMULATOR_HOST);
   if (prefersRest()) {
     return database ? initializeFirestore(getApp(), { preferRest: true }, database) : initializeFirestore(getApp(), { preferRest: true });
   }

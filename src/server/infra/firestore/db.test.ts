@@ -66,6 +66,17 @@ describe('getAdminDb', () => {
     expect(getFirestore).toHaveBeenCalledWith();
   });
 
+  it('refuses to open (default) under the playground — a build missing its database never writes production — but not against the emulator', () => {
+    vi.stubEnv('NEXT_PUBLIC_PLAYGROUND', '1');
+    vi.stubEnv('NEXT_PUBLIC_FIRESTORE_DATABASE_ID', '');
+    vi.stubEnv('FIRESTORE_EMULATOR_HOST', '');
+    expect(() => getAdminDb()).toThrow(/database of its own/);
+    expect(getFirestore).not.toHaveBeenCalled();
+    vi.stubEnv('FIRESTORE_EMULATOR_HOST', '127.0.0.1:8080');
+    getAdminDb();
+    expect(getFirestore).toHaveBeenCalledWith();
+  });
+
   it('never asks for REST against the emulator (its REST client wants Google credentials)', () => {
     expect(prefersRest({ FIRESTORE_PREFER_REST: '1', FIRESTORE_EMULATOR_HOST: '127.0.0.1:8080' })).toBe(false);
     expect(prefersRest({ FIRESTORE_PREFER_REST: '1' })).toBe(true);

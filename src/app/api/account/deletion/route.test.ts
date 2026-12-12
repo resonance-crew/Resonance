@@ -64,6 +64,21 @@ describe('/api/account/deletion', () => {
     expect(cancelAccountDeletion).not.toHaveBeenCalled();
   });
 
+  // The playground shares production's sign-in (docs/playground/database.md): a deletion there would revoke the
+  // account's sessions in the apps while nothing is ever purged, so it is refused before anything is touched.
+  it('refuses to schedule a deletion on the playground, revoking nothing', async () => {
+    vi.stubEnv('NEXT_PUBLIC_PLAYGROUND', '1');
+    try {
+      const res = await POST(new Request('http://localhost/api/account/deletion', { method: 'POST' }));
+      expect(res.status).toBe(403);
+      expect(scheduleAccountDeletion).not.toHaveBeenCalled();
+      expect(holdAnonymousCards).not.toHaveBeenCalled();
+      expect(mockRevoke).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('schedules deletion for the caller and signs out their other devices', async () => {
     vi.mocked(scheduleAccountDeletion).mockResolvedValue({ uid: 'alice', requestedAt: requested, purgeAfter });
 

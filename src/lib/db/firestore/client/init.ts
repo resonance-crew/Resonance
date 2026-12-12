@@ -8,7 +8,7 @@ import {
   getFirebaseClientApp,
   getFirebaseClientAuth,
 } from '@/lib/auth/firebase/client';
-import { firestoreDatabaseId } from '../databaseId';
+import { deploymentDatabaseId } from '../databaseId';
 
 /*
  * The browser's reads and writes go through Firestore Lite: plain REST calls,
@@ -29,7 +29,7 @@ export function getClientDb(): Firestore {
   getFirebaseClientAuth();
   // The first read starts App Check, so its token rides along once it's in hand.
   ensureAppCheck();
-  const database = firestoreDatabaseId(); // the playground's own database, else (default)
+  const database = deploymentDatabaseId(USE_FIREBASE_EMULATOR); // the playground's own database, else (default)
   cached = database
     ? initializeFirestore(getFirebaseClientApp(), { ignoreUndefinedProperties: true }, database)
     : initializeFirestore(getFirebaseClientApp(), { ignoreUndefinedProperties: true });

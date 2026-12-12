@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { crossOriginCookieWrite } from '@/lib/api/sameOrigin';
 import { getCurrentUser } from '@/lib/auth';
+import { playgroundOn } from '@/lib/playground/flag';
 import { DELETION_GRACE_DAYS } from '@/lib/account/constants';
 import { holdAnonymousCardsIn, releaseHeldCardsIn, scheduleAccountDeletionIn } from '@/server/app/account';
 import { serverCtx } from '@/server/ctx';
@@ -40,6 +41,9 @@ export async function GET() {
 export async function POST(req: Request) {
   // A write with the session cookie from another origin (a same-site subdomain too) is never the caller's own page.
   if (crossOriginCookieWrite(req)) return NextResponse.json({ error: 'This request did not come from the site' }, { status: 403 });
+  // The playground (docs/playground/database.md) shares production's sign-in: scheduling here would revoke the
+  // account's sessions in the apps too, and no purge runs on its database. Accounts are deleted on resonance.channel.
+  if (playgroundOn()) return NextResponse.json({ error: 'Delete your account on resonance.channel' }, { status: 403 });
 
   const user = await getCurrentUser();
   if (!user) return unauthorized();

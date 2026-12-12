@@ -47,6 +47,19 @@ describe('the browser’s Firestore', () => {
   });
 });
 
+describe('under the playground', () => {
+  it('refuses to open production’s database when none is named, in Lite and the full SDK alike', async () => {
+    vi.stubEnv('NEXT_PUBLIC_PLAYGROUND', '1');
+    vi.stubEnv('NEXT_PUBLIC_FIRESTORE_DATABASE_ID', '');
+    const { getClientDb } = await import('./init');
+    expect(() => getClientDb()).toThrow(/database of its own/);
+    const realtime = await import('./realtime');
+    expect(() => realtime.listenDoc(['cards', 'x'], () => {}, () => {})).toThrow(/database of its own/);
+    expect(initializeLite).not.toHaveBeenCalled();
+    expect(initializeFull).not.toHaveBeenCalled();
+  });
+});
+
 describe('firestoreDatabaseId', () => {
   it('takes a name, and treats blank or (default) as the default', async () => {
     const { firestoreDatabaseId } = await import('../databaseId');

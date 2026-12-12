@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { OrganicButton } from '@/components/atoms/OrganicButton/OrganicButton';
 import { Icon } from '@/components/atoms/Icon';
@@ -9,6 +9,7 @@ import { useAuth } from '@/components/providers/AuthProvider';
 import { downloadMyData, scheduleMyAccountDeletion } from '@/lib/account/client';
 import { DELETION_GRACE_DAYS } from '@/lib/account/constants';
 import { hasAppleToken, revokeAppleToken } from '@/lib/auth/firebase/appleToken';
+import { playgroundOn } from '@/lib/playground/flag';
 import styles from './DeleteAccountSection.module.css';
 
 /**
@@ -87,40 +88,54 @@ export function DeleteAccountSection() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <h3 style={{ fontFamily: 'var(--font-heading)', fontSize: 20 }}>{t('title')}</h3>
-      <p style={muted}>{t('warn')}</p>
-      <p style={muted}>{t('exportHint')}</p>
-      {/* Two pills of one height: the backup in the secondary peach, and the
-          way into the deletion in the red tint — it only opens the dialog,
-          whose confirm is the solid red. */}
-      <div className={styles.actions}>
-        <OrganicButton variant="tonal" onClick={() => void exportData()} loading={exporting}>
-          <Icon name="document" size={16} />
-          {t('export')}
-        </OrganicButton>
-        <OrganicButton variant="dangerTonal" onClick={openConfirm}>
-          <Icon name="trash" size={16} />
-          {t('button')}
-        </OrganicButton>
-      </div>
-      {error && (
-        <p role="alert" style={{ color: 'var(--color-danger)', fontSize: 13 }}>
-          {t('error')}
-        </p>
+      {/* The playground signs in with production's accounts: deleting one there would sign it out of the apps too
+          (POST /api/account/deletion answers 403 there), so it only says where to do it. */}
+      {playgroundOn() ? (
+        <PlaygroundDeleteElsewhere style={muted} />
+      ) : (
+        <>
+          <p style={muted}>{t('warn')}</p>
+          <p style={muted}>{t('exportHint')}</p>
+          {/* Two pills of one height: the backup in the secondary peach, and the
+              way into the deletion in the red tint — it only opens the dialog,
+              whose confirm is the solid red. */}
+          <div className={styles.actions}>
+            <OrganicButton variant="tonal" onClick={() => void exportData()} loading={exporting}>
+              <Icon name="document" size={16} />
+              {t('export')}
+            </OrganicButton>
+            <OrganicButton variant="dangerTonal" onClick={openConfirm}>
+              <Icon name="trash" size={16} />
+              {t('button')}
+            </OrganicButton>
+          </div>
+          {error && (
+            <p role="alert" style={{ color: 'var(--color-danger)', fontSize: 13 }}>
+              {t('error')}
+            </p>
+          )}
+          <ConfirmModal
+            open={confirming}
+            title={t('confirmTitle')}
+            body={t(apple ? 'confirmBodyApple' : 'confirmBody', { date: purgeDate })}
+            cancelLabel={t('cancel')}
+            confirmLabel={t('confirm')}
+            workingLabel={tActions('delete')}
+            onCancel={() => setConfirming(false)}
+            onConfirm={() => void confirmDelete()}
+            busy={busy}
+            error={appleBlocked ? t('appleBlocked') : null}
+            destructive
+            seed={73}
+          />
+        </>
       )}
-      <ConfirmModal
-        open={confirming}
-        title={t('confirmTitle')}
-        body={t(apple ? 'confirmBodyApple' : 'confirmBody', { date: purgeDate })}
-        cancelLabel={t('cancel')}
-        confirmLabel={t('confirm')}
-        workingLabel={tActions('delete')}
-        onCancel={() => setConfirming(false)}
-        onConfirm={() => void confirmDelete()}
-        busy={busy}
-        error={appleBlocked ? t('appleBlocked') : null}
-        destructive
-        seed={73}
-      />
     </div>
   );
+}
+
+/** The playground's words: a component of its own, so only the playground asks for its namespace. */
+function PlaygroundDeleteElsewhere({ style }: { style: CSSProperties }) {
+  const t = useTranslations('playground');
+  return <p style={style}>{t('settings.deleteElsewhere')}</p>;
 }

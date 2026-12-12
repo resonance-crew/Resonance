@@ -21,7 +21,7 @@ import {
   getFirebaseClientApp,
   getFirebaseClientAuth,
 } from '@/lib/auth/firebase/client';
-import { firestoreDatabaseId } from '../databaseId';
+import { deploymentDatabaseId } from '../databaseId';
 
 /*
  * The full Firestore SDK, for the one thing Lite can't do: listen. Since
@@ -44,7 +44,7 @@ function realtimeDb(): Firestore {
   if (cached) return cached;
   getFirebaseClientAuth(); // the listener signs in with the same user (see ./init)
   ensureAppCheck();
-  const database = firestoreDatabaseId(); // the playground's own database, else (default)
+  const database = deploymentDatabaseId(USE_FIREBASE_EMULATOR); // the playground's own database, else (default)
   cached = database
     ? initializeFirestore(getFirebaseClientApp(), { ignoreUndefinedProperties: true }, database)
     : initializeFirestore(getFirebaseClientApp(), { ignoreUndefinedProperties: true });
